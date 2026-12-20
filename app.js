@@ -1,0 +1,481 @@
+/* My Money Plan: a private, offline financial diet companion.
+   Everything is stored in this browser only (localStorage). No accounts, no tracking. */
+(function () {
+  'use strict';
+
+  var KEY = 'moneyplan-data-v1';
+  var WEEKS = window.WEEKS || [];
+  var PROGRAM_DAYS = 56;
+
+  // ---------- storage ----------
+  function blank() {
+    return { settings: null, days: {}, weeks: {}, journal: {}, pauses: [] };
+  }
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (!raw) return blank();
+      var d = JSON.parse(raw);
+      var b = blank();
+      for (var k in b) if (!(k in d)) d[k] = b[k];
+      return d;
+    } catch (e) { return blank(); }
+  }
+  var data = load();
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(data)); }
+    catch (e) { toast('Could not save on this device.'); }
+  }
+
+  // ---------- dates ----------
+  function iso(d) {
+    var m = d.getMonth() + 1, day = d.getDate();
+    return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+  }
+  function parse(s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function addDays(d, n) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() + n); return x; }
+  function today() { var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); }
+  function diffDays(a, b) { return Math.round((b - a) / 86400000); }
+  function lastSunday(d) { return addDays(d, -d.getDay()); }
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  function short(d) { return MONTHS[d.getMonth()] + ' ' + d.getDate(); }
+  function longDate(d) { return DAYS[d.getDay()] + ', ' + MONTHS_LONG[d.getMonth()] + ' ' + d.getDate(); }
+  function dayShort(d) { return DAYS[d.getDay()].slice(0, 3) + ', ' + short(d); }
+
+  // ---------- program position ----------
+  function pos() {
+    var s = data.settings; var t = today();
+    var start = parse(s.startDate);
+    var idx = diffDays(start, t); // 0-based day index
+    var week = Math.floor(idx / 7) + 1;
+    return {
+      start: start, today: t, idx: idx,
+      before: idx < 0, after: idx >= PROGRAM_DAYS,
+      week: Math.min(Math.max(week, 1), 8),
+      day: idx + 1
+    };
+  }
+  function weekStart(n) { return addDays(parse(data.settings.startDate), (n - 1) * 7); }
+
+  // ---------- helpers ----------
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function money(n) {
+    var r = Math.round(n * 100) / 100;
+    return '$' + r.toLocaleString(undefined, { minimumFractionDigits: r % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  }
+  function dayRec(dateIso) { return data.days[dateIso] || (data.days[dateIso] = {}); }
+  function weekRec(n) { return data.weeks[n] || (data.weeks[n] = {}); }
+  function savedTotal() {
+    var n = 0; for (var k in data.days) if (data.days[k].save) n++;
+    return { days: n, amount: n * Number(data.settings.daily || 0) };
+  }
+  var toastTimer;
+  function toast(msg) {
+    var el = document.querySelector('.toast');
+    if (!el) { el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.textContent = msg; el.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.hidden = true; }, 2200);
+  }
+  var CHECK = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>';
+  var CHECK_DARK = CHECK.replace('#fff', '#2E7268');
+  var CLOSE = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2D4654" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  var CHEV = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+  var BACK = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>';
+  var GEAR = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+  var MOOD_COLORS = ['#D97556', '#E8A56C', '#E2C677', '#4E9A8E', '#2E7268'];
+  var MOOD_LABELS = ['Rough', 'Low', 'Okay', 'Good', 'Great'];
+  var WORDS = ['calm', 'tired', 'stressed', 'anxious', 'bored', 'hopeful', 'proud', 'sad', 'excited', 'content'];
+  var QS = [
+    ['Why am I here?', 'What brought you to this purchase right now?'],
+    ['How do I feel?', 'Bored, stressed, excited, tired? Name it.'],
+    ['Do I need this?', 'A need covers food, safety and security, or a true second-tier need.'],
+    ['What if I wait?', 'Picture next week without it.'],
+    ['How will I pay for it?', 'Which line of your budget does it come from?'],
+    ['Where will I put it?', 'Do you already own something that does this job?']
+  ];
+
+  function ring(fill, stroke, n, total) {
+    return '<div class="ring" style="color:' + stroke + '" aria-hidden="true"><div class="track"></div>' +
+      '<div class="fill" style="background:' + fill + ';border-color:' + stroke + '"></div>' +
+      '<span class="word w-in">Breathe in</span><span class="word w-hold">Hold</span><span class="word w-out">Breathe out</span></div>';
+  }
+
+  // ---------- breathing timer ----------
+  var breathTimer = null;
+  function startBreathing(total, onTick) {
+    stopBreathing();
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) { onTick(total); return; }
+    var count = 0;
+    breathTimer = setInterval(function () {
+      count++; onTick(count);
+      if (count >= total) stopBreathing();
+    }, 13000);
+  }
+  function stopBreathing() { if (breathTimer) { clearInterval(breathTimer); breathTimer = null; } }
+
+  // ---------- screens ----------
+  var app = document.getElementById('app');
+  var flow = {}; // transient state for mood/pause flows
+
+  function setNav(active, hide) {
+    document.body.classList.toggle('hidden-nav', !!hide);
+    var links = document.querySelectorAll('.nav a');
+    for (var i = 0; i < links.length; i++) {
+      if (links[i].getAttribute('data-tab') === active) links[i].setAttribute('aria-current', 'page');
+      else links[i].removeAttribute('aria-current');
+    }
+  }
+
+  function renderSetup(editing) {
+    var s = data.settings || {};
+    var t = today();
+    var defStart = iso(lastSunday(t));
+    setNav('', !editing);
+    app.innerHTML =
+      '<div class="page">' +
+      (editing ? '<a class="icon-btn light" href="#/today" aria-label="Back to Today">' + BACK + '</a>' : '') +
+      '<div><p class="eyebrow">' + (editing ? 'Settings' : 'Welcome') + '</p><h1 style="font-size:38px">' + (editing ? 'Your plan' : 'Let’s set up your plan') + '</h1></div>' +
+      (editing ? '' : '<p class="note" style="font-size:15px">Everything you enter stays on this phone. There are no accounts and nothing is sent anywhere.</p>') +
+      '<form class="form" id="setup">' +
+      '<div class="f"><label class="lbl" for="goalName">What are you saving for?</label><input class="field" id="goalName" required placeholder="e.g. a trip to Peru" value="' + esc(s.goalName || '') + '"></div>' +
+      '<div class="f"><label class="lbl" for="goalAmount">Goal amount ($)</label><input class="field" id="goalAmount" type="number" inputmode="decimal" min="1" step="0.01" required value="' + esc(s.goalAmount || '') + '"></div>' +
+      '<div class="f"><label class="lbl" for="daily">Daily contribution ($)</label><input class="field" id="daily" type="number" inputmode="decimal" min="0.01" step="0.01" required value="' + esc(s.daily || '') + '"></div>' +
+      '<div class="f"><label class="lbl" for="startDate">Program start (a Sunday)</label><input class="field" id="startDate" type="date" required value="' + esc(s.startDate || defStart) + '"><span class="note">Each program week starts on Sunday. If you pick another day, the app uses the Sunday before it.</span></div>' +
+      '<button class="btn primary" type="submit">' + (editing ? 'Save changes' : 'Start my plan') + '</button>' +
+      '</form>' +
+      (editing ?
+        '<div class="card" style="margin-top:8px"><h2>Your data</h2><p class="note">Your data lives only in this browser. Download a copy to keep a backup, or to move it to another device.</p>' +
+        '<div class="row-btns"><button class="btn ghost small" data-act="export">Download a backup</button><label class="btn ghost small" style="cursor:pointer">Restore<input type="file" accept="application/json" id="importFile" class="sr-only"></label></div>' +
+        '<button class="btn ghost small" data-act="reset" style="color:#A8432A">Erase everything</button></div>' +
+        '<div class="card"><h2>About</h2><p class="note">Inspired by the BodySlims program and The Financial Diet. Not affiliated with either. This app is for building habits and is not financial advice. Research sources are listed at the end of each week.</p></div>'
+        : '') +
+      '</div>';
+    document.getElementById('setup').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var sd = parse(document.getElementById('startDate').value || defStart);
+      var sun = lastSunday(sd);
+      var moved = sun.getTime() !== sd.getTime();
+      data.settings = {
+        goalName: document.getElementById('goalName').value.trim(),
+        goalAmount: Number(document.getElementById('goalAmount').value),
+        daily: Number(document.getElementById('daily').value),
+        startDate: iso(sun)
+      };
+      save();
+      if (moved) toast('Start set to Sunday, ' + short(sun));
+      else if (editing) toast('Saved');
+      location.hash = '#/today';
+    });
+    var imp = document.getElementById('importFile');
+    if (imp) imp.addEventListener('change', function () {
+      var f = imp.files && imp.files[0]; if (!f) return;
+      var r = new FileReader();
+      r.onload = function () {
+        try {
+          var d = JSON.parse(r.result);
+          if (!d || !d.settings) throw new Error('bad');
+          if (!confirm('Replace everything on this phone with this backup?')) return;
+          data = d; var b = blank(); for (var k in b) if (!(k in data)) data[k] = b[k];
+          save(); toast('Backup restored'); location.hash = '#/today';
+        } catch (e) { toast('That file isn’t a My Money Plan backup.'); }
+      };
+      r.readAsText(f);
+    });
+  }
+
+  function renderToday() {
+    var p = pos(); var s = data.settings; var t = iso(p.today);
+    var rec = data.days[t] || {};
+    var total = savedTotal();
+    var pct = Math.min(100, total.amount / s.goalAmount * 100);
+    var wr = data.weeks[p.week] || {};
+    var badge = p.before ? 'Starts ' + short(p.start) : p.after ? 'Program done' : 'Week ' + p.week + ' · Day ' + p.day;
+    var daily = [
+      ['bank', 'Check your bank app', 'Just look. No judgment.'],
+      ['save', 'I made my daily contribution', 'Move ' + money(s.daily) + ' to your savings']
+    ];
+    var weekly = [
+      ['read', 'Read Week ' + p.week, (WEEKS[p.week - 1] || {}).title || ''],
+      ['review', 'Weekly transaction review', 'Need or want? Worth it?'],
+      ['journal', 'Write this week’s journal entry', 'About 20 minutes']
+    ];
+    var dailyDone = (rec.mood ? 1 : 0) + (rec.bank ? 1 : 0) + (rec.save ? 1 : 0);
+    var weeklyDone = weekly.filter(function (w) { return wr[w[0]]; }).length;
+    function task(scope, w, done) {
+      return '<button type="button" class="task' + (done ? ' done' : '') + '" data-act="toggle" data-scope="' + scope + '" data-key="' + w[0] + '" aria-pressed="' + !!done + '">' +
+        '<span class="check">' + (done ? CHECK : '') + '</span><span class="t">' + esc(w[1]) + '<span class="s">' + esc(w[2]) + '</span></span></button>';
+    }
+    setNav('today');
+    app.innerHTML =
+      '<div class="band"><div><p class="date">' + longDate(p.today) + '</p><h1>Today</h1></div>' +
+      '<div class="band-actions"><span class="pill">' + badge + '</span></div><a class="icon-btn gear" href="#/settings" aria-label="Settings">' + GEAR + '</a></div>' +
+      '<div class="goal-card"><div class="row"><span>' + esc(s.goalName || 'Saving goal') + '</span><span>' + Math.round(pct) + '%</span></div>' +
+      '<div class="amount"><span class="big">' + money(total.amount) + '</span><span>of ' + money(s.goalAmount) + '</span></div>' +
+      '<div class="bar" role="img" aria-label="' + Math.round(pct) + ' percent of goal saved"><div style="width:' + pct.toFixed(1) + '%"></div></div></div>' +
+      '<div class="page" style="padding-top:16px">' +
+      '<a class="pause-btn" href="#/pause"><span class="disc"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2D4654" stroke-width="2.6" stroke-linecap="round"><path d="M9 6v12M15 6v12"/></svg></span>' +
+      '<span><span class="label">Click me before buying that!</span><br><span class="sub">Breathe, then answer six quick questions</span></span></a>' +
+      (p.before ? '<p class="note" style="font-size:15px">Your program starts on Sunday, ' + short(p.start) + '. You can try everything now; your days start counting then.</p>' : '') +
+      '<h2 class="section-h">Every day · ' + dailyDone + ' of 3</h2><div class="list">' +
+      '<a class="task feature' + (rec.mood ? ' done' : '') + '" href="#/mood"><span class="check">' + (rec.mood ? CHECK_DARK : '') + '</span><span class="t">Mood check and breathing<span class="s" style="color:#E7F1EE">' + (rec.mood ? 'Done · mood ' + rec.mood.rating + ', ' + esc(rec.mood.word) : 'About a minute') + '</span></span>' +
+      (rec.mood ? '' : '<span class="pill">Start</span>') + '</a>' +
+      daily.map(function (w) { return task('day', w, rec[w[0]]); }).join('') + '</div>' +
+      (p.after ? '' : '<h2 class="section-h">Sunday actions · ' + weeklyDone + ' of 3</h2><div class="list">' + weekly.map(function (w) { return task('week', w, wr[w[0]]); }).join('') + '</div>') +
+      '</div>';
+  }
+
+  function renderMood() {
+    var f = flow.mood || (flow.mood = { step: 0, breaths: 0, rating: 0, word: '', note: '' });
+    setNav('', true);
+    if (f.step === 0) {
+      app.innerHTML = '<div class="flow dark"><div class="flow-top"><a class="icon-btn light" href="#/today" aria-label="Close">' + CLOSE + '</a><span class="lbl">Breathing</span><span style="width:44px"></span></div>' +
+        '<div class="center"><h1>Let’s breathe for a minute</h1>' + ring('#E2C677', '#FBF6EC') +
+        '<p style="font-size:17px;font-weight:600;margin:0" aria-live="polite" id="bcount">Breath ' + Math.min(f.breaths + 1, 5) + ' of 5</p></div><div class="spacer"></div>' +
+        '<button class="btn ' + (f.breaths >= 5 ? 'yellow' : 'ghost-light') + '" data-act="mood-next" id="bnext">' + (f.breaths >= 5 ? 'Next: how are you feeling?' : 'Skip to mood check') + '</button></div>';
+      if (f.breaths < 5) startBreathing(5, function (c) {
+        f.breaths = c; var el = document.getElementById('bcount'); if (!el) return stopBreathing();
+        el.textContent = 'Breath ' + Math.min(c + 1, 5) + ' of 5';
+        if (c >= 5) { var b = document.getElementById('bnext'); b.className = 'btn yellow'; b.textContent = 'Next: how are you feeling?'; }
+      });
+      return;
+    }
+    if (f.step === 1) {
+      app.innerHTML = '<div class="flow"><div class="flow-top"><a class="icon-btn light" href="#/today" aria-label="Close">' + CLOSE + '</a><span class="lbl">Mood check</span><span style="width:44px"></span></div>' +
+        '<h1>How are you feeling?</h1><div class="moods" role="radiogroup" aria-label="Mood from 1 to 5">' +
+        MOOD_COLORS.map(function (c, i) {
+          return '<button type="button" class="mood" role="radio" aria-checked="' + (f.rating === i + 1) + '" data-act="mood-rate" data-v="' + (i + 1) + '"><span class="c" style="background:' + c + ';color:' + (i === 4 ? '#fff' : '#2D4654') + '">' + (i + 1) + '</span><span class="l">' + MOOD_LABELS[i] + '</span></button>';
+        }).join('') + '</div>' +
+        '<p class="serif" style="font-size:22px;margin:6px 0 0">Pick one word</p><div class="chips">' +
+        WORDS.map(function (w) { return '<button type="button" class="chip" aria-pressed="' + (f.word === w) + '" data-act="mood-word" data-v="' + w + '">' + w + '</button>'; }).join('') + '</div>' +
+        '<label class="lbl" for="mnote">Anything on your mind? <span class="muted" style="font-weight:400">(optional)</span></label>' +
+        '<textarea class="field" id="mnote" placeholder="A few words for your daily notes…">' + esc(f.note) + '</textarea>' +
+        '<div class="spacer"></div><button class="btn primary" data-act="mood-save">Save today’s check-in</button></div>';
+      document.getElementById('mnote').addEventListener('input', function (e) { f.note = e.target.value; });
+      return;
+    }
+    app.innerHTML = '<div class="flow"><div class="center"><div class="done-mark">' + CHECK.replace('#fff', '#2D4654').replace('width="15" height="15"', 'width="50" height="50"') + '</div>' +
+      '<h1>Checked in</h1><p style="font-size:17px;margin:0">Mood ' + f.rating + ' of 5 · ' + esc(f.word) + '. It’s saved to your daily notes.</p></div><div class="spacer"></div>' +
+      '<a class="btn ghost" href="#/journal/daily">See daily notes</a><a class="btn primary" href="#/today" data-act="flow-end">Back to Today</a></div>';
+  }
+
+  function renderPause() {
+    var f = flow.pause || (flow.pause = { step: 0, breaths: 0, answers: ['', '', '', '', '', ''], item: '', choice: '' });
+    setNav('', true);
+    var top = function (label) { return '<div class="flow-top"><a class="icon-btn light" href="#/today" aria-label="Close">' + CLOSE + '</a><span class="lbl">' + label + '</span><span style="width:44px"></span></div>'; };
+    if (f.step === 0) {
+      app.innerHTML = '<div class="flow">' + top('Pause') + '<div class="center"><h1>Take a breath first</h1>' + ring('#E8A56C', '#D97556') +
+        '<p style="font-size:16px;margin:0" class="muted" aria-live="polite" id="bcount">Breath ' + Math.min(f.breaths + 1, 3) + ' of 3</p></div><div class="spacer"></div>' +
+        '<button class="btn ' + (f.breaths >= 3 ? 'primary' : 'ghost') + '" data-act="pause-next" id="bnext">' + (f.breaths >= 3 ? 'Continue to the questions' : 'Skip ahead') + '</button></div>';
+      if (f.breaths < 3) startBreathing(3, function (c) {
+        f.breaths = c; var el = document.getElementById('bcount'); if (!el) return stopBreathing();
+        el.textContent = 'Breath ' + Math.min(c + 1, 3) + ' of 3';
+        if (c >= 3) { var b = document.getElementById('bnext'); b.className = 'btn primary'; b.textContent = 'Continue to the questions'; }
+      });
+      return;
+    }
+    if (f.step <= 6) {
+      var q = QS[f.step - 1];
+      app.innerHTML = '<div class="flow">' + top('Benson’s six questions') +
+        '<div class="dots" aria-hidden="true">' + QS.map(function (x, i) { return '<span' + (i < f.step ? ' class="on"' : '') + '></span>'; }).join('') + '</div>' +
+        '<p style="margin:6px 0 0;font-size:14px;font-weight:600;color:#2E7268">Question ' + f.step + ' of 6</p>' +
+        '<h1>' + q[0] + '</h1><p class="muted" style="margin:0;font-size:15px">' + q[1] + '</p>' +
+        '<label class="lbl" for="pans">Your answer</label><textarea class="field" id="pans" placeholder="Type a few words…">' + esc(f.answers[f.step - 1]) + '</textarea>' +
+        '<div class="spacer"></div><div class="row-btns"><button class="btn ghost" style="width:auto;padding:0 26px" data-act="pause-back">Back</button><button class="btn primary" data-act="pause-next">Enter</button></div></div>';
+      var ta = document.getElementById('pans');
+      ta.addEventListener('input', function (e) { f.answers[f.step - 1] = e.target.value; });
+      ta.focus({ preventScroll: true });
+      return;
+    }
+    if (f.step === 7) {
+      app.innerHTML = '<div class="flow">' + top('Decide') + '<h1>So, are you buying it?</h1>' +
+        '<p class="muted" style="margin:0;font-size:15px">Buy it if it’s a need, or a planned want that fits your budget. Otherwise, let it go and log a win.</p>' +
+        '<label class="lbl" for="pitem">What was it? <span class="muted" style="font-weight:400">(optional, for your log)</span></label><input class="field" id="pitem" placeholder="e.g. a new candle" value="' + esc(f.item) + '">' +
+        '<div class="summary">' + QS.map(function (x, i) { return '<div><span class="q">' + x[0] + '</span><span>' + esc(f.answers[i] || '—') + '</span></div>'; }).join('') + '</div>' +
+        '<div class="spacer"></div><button class="btn teal" data-act="pause-decide" data-v="no">No, let it go</button><button class="btn ghost" data-act="pause-decide" data-v="yes">Yes, buy it</button></div>';
+      document.getElementById('pitem').addEventListener('input', function (e) { f.item = e.target.value; });
+      return;
+    }
+    var no = f.choice === 'no';
+    app.innerHTML = '<div class="flow"><div class="center"><div class="done-mark">' + CHECK.replace('#fff', '#2D4654').replace('width="15" height="15"', 'width="50" height="50"') + '</div>' +
+      '<h1>' + (no ? 'That’s a win for today' : 'Bought, with a plan') + '</h1><p style="font-size:16px;margin:0" class="muted">' + (no ? 'You let it go. It’s saved to your pause log.' : 'You chose to buy it after thinking it through. It’s saved to your pause log.') + '</p></div>' +
+      '<div class="spacer"></div><a class="btn ghost" href="#/progress" data-act="flow-end">See your pause log</a><a class="btn primary" href="#/today" data-act="flow-end">Back to Today</a></div>';
+  }
+
+  function renderCourse() {
+    var p = pos();
+    var discs = ['#E2C677', '#E8A56C', '#D97556', '#B5D8D0'];
+    setNav('course');
+    app.innerHTML = '<div class="page"><div><p class="eyebrow">8 weeks · each starts on Sunday</p><h1 style="font-size:40px">Course</h1></div>' +
+      WEEKS.map(function (w) {
+        var start = weekStart(w.n);
+        var now = !p.before && !p.after && w.n === p.week;
+        var done = p.after || (!p.before && w.n < p.week);
+        var meta = done ? 'Week ' + w.n + ' · done' : now ? 'This week · started Sunday ' + short(start) : 'Week ' + w.n + ' · opens Sunday ' + short(start);
+        var disc = done ? '<span class="disc" style="background:#2E7268">' + CHECK + '</span>' : '<span class="disc" style="background:' + (now ? '#E2C677' : discs[(w.n - 1) % 4]) + '">' + w.n + '</span>';
+        return '<a class="week-card' + (now ? ' now' : '') + (done ? ' done' : '') + '" href="#/week/' + w.n + '">' + disc +
+          '<span class="txt"><span class="meta">' + meta + '</span><span class="ttl">' + w.title + '</span></span>' + CHEV + '</a>';
+      }).join('') + '</div>';
+  }
+
+  function renderWeek(n) {
+    var w = WEEKS[n - 1]; if (!w) { location.hash = '#/course'; return; }
+    var p = pos(); var start = weekStart(n); var end = addDays(start, 6);
+    var status = (p.after || (!p.before && n < p.week)) ? 'Done' : (!p.before && n === p.week) ? 'This week' : 'Opens ' + short(start);
+    var wr = data.weeks[n] || {};
+    setNav('course');
+    app.innerHTML = '<header class="week-head" style="background:' + w.bg + ';color:' + w.fg + '">' +
+      '<a class="back" href="#/course">' + BACK + 'Course</a>' +
+      '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:14px;font-weight:700;color:' + w.accent + '">Week ' + n + '</span><span class="status">' + status + '</span></div>' +
+      '<h1>' + w.title + '</h1><p style="margin:0;font-size:14px">Sunday, ' + short(start) + ' to Saturday, ' + short(end) + '</p></header>' +
+      '<article class="week-body">' + w.html + '</article>' +
+      '<div class="week-foot"><button class="btn ' + (wr.read ? 'ghost' : 'primary') + '" data-act="mark-read" data-n="' + n + '">' + (wr.read ? 'Read ✓' : 'Mark Week ' + n + ' as read') + '</button></div>';
+    window.scrollTo(0, 0);
+  }
+
+  function renderJournal(sub) {
+    var p = pos();
+    var daily = sub === 'daily';
+    var focus = (!daily && sub) ? Number(sub) : null;
+    setNav('journal');
+    var html = '<div class="page"><div><p class="eyebrow">Private to this phone</p><h1 style="font-size:40px">Journal</h1></div>' +
+      '<div class="seg" role="group" aria-label="Journal view"><button aria-pressed="' + !daily + '" data-act="jtab" data-v="weekly">Weekly prompts</button><button aria-pressed="' + daily + '" data-act="jtab" data-v="daily">Daily notes</button></div>';
+    if (!daily) {
+      html += WEEKS.map(function (w) {
+        var start = weekStart(w.n);
+        var open = p.after || (!p.before && w.n <= p.week) || w.n === focus;
+        var entry = data.journal[w.n] || '';
+        var now = !p.before && !p.after && w.n === p.week;
+        if (!open) return '<div class="j-week locked"><div class="meta"><span>Week ' + w.n + ' · opens Sunday ' + short(start) + '</span></div><div class="ttl">' + w.title + '</div></div>';
+        var expanded = now || w.n === focus || !entry;
+        return '<div class="j-week' + (now || w.n === focus ? ' now' : '') + '" id="jw' + w.n + '"><div class="meta"><span>Week ' + w.n + (now ? ' · this week' : '') + '</span><span>' + (entry ? 'Saved' : '') + '</span></div>' +
+          '<div class="ttl">' + w.title + '</div>' +
+          (expanded ? '<div class="prompt">' + w.prompt + '</div>' : '<details><summary>Show the prompt</summary><div class="prompt">' + w.prompt + '</div></details>') +
+          '<label class="sr-only" for="je' + w.n + '">Week ' + w.n + ' journal entry</label><textarea class="field" id="je' + w.n + '" data-week="' + w.n + '" placeholder="Start writing…">' + esc(entry) + '</textarea>' +
+          '<button class="btn primary small" style="align-self:flex-end" data-act="jsave" data-n="' + w.n + '">Save entry</button></div>';
+      }).join('');
+    } else {
+      var keys = Object.keys(data.days).filter(function (k) { return data.days[k].mood; }).sort().reverse();
+      html += '<a class="btn ghost" href="#/mood">' + (data.days[iso(today())] && data.days[iso(today())].mood ? 'Redo today’s check-in' : 'Do today’s mood check') + '</a>';
+      html += keys.length ? keys.map(function (k) {
+        var m = data.days[k].mood;
+        return '<div class="day-note"><div class="top"><b>' + dayShort(parse(k)) + '</b><span style="font-size:13px"><span class="dot" style="background:' + MOOD_COLORS[m.rating - 1] + '"></span>Mood ' + m.rating + ' of 5 · ' + esc(m.word) + '</span></div>' +
+          (m.note ? '<p style="margin:0;font-size:15px;line-height:1.45">' + esc(m.note) + '</p>' : '') + '</div>';
+      }).join('') : '<p class="empty">Your daily check-ins will show up here.</p>';
+    }
+    app.innerHTML = html + '</div>';
+    if (focus) { var el = document.getElementById('jw' + focus); if (el) el.scrollIntoView({ block: 'start' }); }
+  }
+
+  function renderProgress() {
+    var p = pos(); var s = data.settings;
+    var total = savedTotal();
+    var pct = Math.min(100, total.amount / s.goalAmount * 100);
+    var cells = '';
+    for (var w = 0; w < 8; w++) {
+      cells += '<span class="wk">Wk ' + (w + 1) + '</span>';
+      for (var d = 0; d < 7; d++) {
+        var i = w * 7 + d; var date = addDays(p.start, i); var k = iso(date);
+        var saved = data.days[k] && data.days[k].save;
+        var cls = 'd' + (saved ? ' saved' : '') + (i === p.idx ? ' today' : '') + (!saved && i < p.idx ? ' missed' : '');
+        cells += '<span class="' + cls + '" title="' + dayShort(date) + (saved ? ': saved' : '') + '"></span>';
+      }
+    }
+    var pauses = data.pauses.slice().reverse();
+    var no = data.pauses.filter(function (x) { return x.choice === 'no'; }).length;
+    setNav('progress');
+    app.innerHTML = '<div class="page"><div><p class="eyebrow">' + (p.before ? 'Starts ' + short(p.start) : p.after ? 'Program complete' : 'Week ' + p.week + ' of 8') + '</p><h1 style="font-size:40px">Progress</h1></div>' +
+      '<section class="card yellow"><h2>Total saved · ' + esc(s.goalName || 'your goal') + '</h2>' +
+      '<div class="amount"><span class="big">' + money(total.amount) + '</span><span>of ' + money(s.goalAmount) + '</span></div>' +
+      '<div class="bar" role="img" aria-label="' + Math.round(pct) + ' percent of goal saved"><div style="width:' + pct.toFixed(1) + '%"></div></div>' +
+      '<p style="margin:0;font-size:14px">' + total.days + ' daily contribution' + (total.days === 1 ? '' : 's') + ' of ' + money(s.daily) + '.</p></section>' +
+      '<section class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><h2>Daily contributions</h2><span class="muted" style="font-size:13px">' + total.days + ' of 56 days</span></div>' +
+      '<div class="cal"><span></span>' + ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(function (x) { return '<span class="h">' + x + '</span>'; }).join('') + cells + '</div>' +
+      '<div class="legend"><span><i style="background:#4E9A8E"></i>Saved</span><span><i style="border:2px solid #D97556"></i>Today</span><span><i style="background:#EFE6D4"></i>Coming up</span></div></section>' +
+      '<section class="card"><h2>Pause button log</h2><div class="counters"><div style="background:#B5D8D0"><b>' + no + '</b>Let it go</div><div style="background:#E8A56C"><b>' + (data.pauses.length - no) + '</b>Bought</div></div>' +
+      (pauses.length ? pauses.map(function (x) {
+        var d = new Date(x.ts);
+        return '<div class="log-row"><span class="x"><span style="font-size:16px;font-weight:600">' + esc(x.item || 'Unnamed purchase') + '</span><span class="muted" style="font-size:13px">' + dayShort(d) + (x.answers[1] ? ' · felt ' + esc(x.answers[1]) : '') + '</span></span>' +
+          '<span class="tag ' + (x.choice === 'no' ? 'no">Let go' : 'yes">Bought') + '</span></div>';
+      }).join('') : '<p class="empty">Each time you use the pause button, your decision shows up here.</p>') +
+      '</section></div>';
+  }
+
+  // ---------- actions ----------
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-act]'); if (!el) return;
+    var act = el.getAttribute('data-act');
+    var t = iso(today());
+    if (act === 'toggle') {
+      var key = el.getAttribute('data-key');
+      var rec = el.getAttribute('data-scope') === 'day' ? dayRec(t) : weekRec(pos().week);
+      rec[key] = !rec[key];
+      if (key === 'save' && rec[key]) toast(money(data.settings.daily) + ' added to your total');
+      save(); renderToday();
+    } else if (act === 'mood-next') { stopBreathing(); flow.mood.step = 1; renderMood(); }
+    else if (act === 'mood-rate') { flow.mood.rating = Number(el.getAttribute('data-v')); renderMood(); }
+    else if (act === 'mood-word') { flow.mood.word = el.getAttribute('data-v'); renderMood(); }
+    else if (act === 'mood-save') {
+      var f = flow.mood;
+      if (!f.rating || !f.word) { toast('Pick a mood and one word first'); return; }
+      dayRec(t).mood = { rating: f.rating, word: f.word, note: f.note.trim() };
+      save(); f.step = 2; renderMood();
+    } else if (act === 'pause-next') { stopBreathing(); flow.pause.step++; renderPause(); }
+    else if (act === 'pause-back') { flow.pause.step = Math.max(0, flow.pause.step - 1); renderPause(); }
+    else if (act === 'pause-decide') {
+      var pf = flow.pause; pf.choice = el.getAttribute('data-v');
+      data.pauses.push({ ts: Date.now(), item: pf.item.trim(), answers: pf.answers.slice(), choice: pf.choice });
+      save(); pf.step = 8; renderPause();
+    } else if (act === 'flow-end') { flow = {}; }
+    else if (act === 'mark-read') { var n = el.getAttribute('data-n'); weekRec(n).read = !weekRec(n).read; save(); renderWeek(Number(n)); }
+    else if (act === 'jtab') { location.hash = el.getAttribute('data-v') === 'daily' ? '#/journal/daily' : '#/journal'; }
+    else if (act === 'jsave') {
+      var jn = el.getAttribute('data-n'); var val = document.getElementById('je' + jn).value;
+      data.journal[jn] = val; if (val.trim() && Number(jn) === pos().week) weekRec(jn).journal = true;
+      save(); toast('Entry saved');
+    } else if (act === 'export') {
+      var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'money-plan-backup-' + t + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+    } else if (act === 'reset') {
+      if (confirm('Erase all your entries and settings on this phone? This can’t be undone unless you have a backup.')) {
+        data = blank(); save(); location.hash = '#/setup';
+      }
+    }
+  });
+
+  // ---------- router ----------
+  function route() {
+    stopBreathing();
+    var h = (location.hash || '#/today').replace(/^#\/?/, '').split('/');
+    if (!data.settings && h[0] !== 'setup') { location.hash = '#/setup'; return; }
+    if (h[0] !== 'mood') delete flow.mood;
+    if (h[0] !== 'pause') delete flow.pause;
+    switch (h[0]) {
+      case 'setup': renderSetup(false); break;
+      case 'settings': renderSetup(true); break;
+      case 'mood': renderMood(); break;
+      case 'pause': renderPause(); break;
+      case 'course': renderCourse(); break;
+      case 'week': renderWeek(Number(h[1])); break;
+      case 'journal': renderJournal(h[1]); break;
+      case 'progress': renderProgress(); break;
+      default: renderToday();
+    }
+    if (h[0] !== 'journal' || !h[1] || h[1] === 'daily') window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', route);
+  // Refresh Today when the app comes back after midnight
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && (location.hash === '#/today' || !location.hash)) route(); });
+  route();
+
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
+})();
