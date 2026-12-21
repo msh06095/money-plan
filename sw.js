@@ -1,5 +1,6 @@
-// Offline support. Change VERSION whenever you upload new files so phones pick up the update.
-var VERSION = 'moneyplan-v5';
+// Offline support. Online: always fetch the newest files first, so uploads show up right away.
+// Offline: fall back to the last saved copy. Change VERSION whenever you upload new files.
+var VERSION = 'moneyplan-v6';
 var SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'content.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 
@@ -16,14 +17,20 @@ self.addEventListener('fetch', function (e) {
   var url = new URL(e.request.url);
   var isFont = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
   if (url.origin !== location.origin && !isFont) return;
-  e.respondWith(caches.match(e.request).then(function (hit) {
-    var net = fetch(e.request).then(function (res) {
-      if (res && (res.ok || res.type === 'opaque')) {
-        var copy = res.clone();
-        caches.open(VERSION).then(function (c) { c.put(e.request, copy); });
-      }
-      return res;
-    }).catch(function () { return hit; });
-    return hit || net;
+  if (isFont) {
+    // Fonts never change: use the saved copy if there is one.
+    e.respondWith(caches.match(e.request).then(function (hit) {
+      return hit || fetch(e.request).then(function (res) {
+        var copy = res.clone(); caches.open(VERSION).then(function (c) { c.put(e.request, copy); }); return res;
+      });
+    }));
+    return;
+  }
+  // App files: network first, saved copy when offline.
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(function (res) {
+    if (res && res.ok) { var copy = res.clone(); caches.open(VERSION).then(function (c) { c.put(e.request, copy); }); }
+    return res;
+  }).catch(function () {
+    return caches.match(e.request).then(function (hit) { return hit || caches.match('index.html'); });
   }));
 });
