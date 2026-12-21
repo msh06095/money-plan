@@ -176,7 +176,7 @@
       '<div class="f"><label class="lbl" for="goalName">' + (editing ? 'What are you saving for?' : 'What are your goals?') + '</label><input class="field" id="goalName" placeholder="e.g. a trip to Peru" value="' + esc(s.goalName || '') + '"></div>' +
       (editing ?
       '<div class="f"><label class="lbl" for="daily">Daily contribution ($)</label><input class="field" id="daily" type="number" inputmode="decimal" min="0" step="0.01" value="' + esc(s.daily || '') + '"></div>' +
-      '<section class="card yellow" style="gap:4px"><h2>Your savings goal</h2><div class="amount"><span class="big" id="goalBig">' + money(goalTotal()) + '</span><span>by ' + dayShort(addDays(parse(s.startDate || defStart), 55)) + '</span></div><p style="margin:0;font-size:14px">Your daily amount × 56 days' + (data.final && data.final.amount ? ', plus your final contribution' : '') + '. It updates when you change your daily amount.</p></section>' : '') +
+      '<section class="card yellow" style="gap:4px"><h2>Your savings goal</h2><div class="amount"><span class="big" id="goalBig">' + money(goalTotal()) + '</span><span>by ' + dayShort(addDays(parse(s.startDate || defStart), 55)) + '</span></div></section>' : '') +
       '<div class="f"><label class="lbl" for="startDate">Program start (a Sunday)</label><input class="field" id="startDate" type="date" required value="' + esc(s.startDate || defStart) + '"><span class="note">Each program week starts on Sunday. If you pick another day, the app uses the Sunday before it.</span></div>' +
       '<button class="btn primary" type="submit">' + (editing ? 'Save changes' : 'Start my plan') + '</button>' +
       (editing ? '' : '<button class="btn ghost" type="submit">Skip for now</button>') +
@@ -341,7 +341,6 @@
     }
     if (f.step === 7) {
       app.innerHTML = '<div class="flow">' + top('Decide') + '<h1>So, are you buying it?</h1>' +
-        '<p class="muted" style="margin:0;font-size:15px">Buy it if it’s a need, or a planned want that fits your budget. Otherwise, let it go and log a win.</p>' +
         '<label class="lbl" for="pitem">What was it? <span class="muted" style="font-weight:400">(optional, for your log)</span></label><input class="field" id="pitem" placeholder="e.g. a new candle" value="' + esc(f.item) + '">' +
         '<div class="summary">' + QS.map(function (x, i) { return '<div><span class="q">' + x[0] + '</span><span>' + esc(f.answers[i] || '—') + '</span></div>'; }).join('') + '</div>' +
         '<div class="spacer"></div><button class="btn teal" data-act="pause-decide" data-v="no">No, let it go</button><button class="btn ghost" data-act="pause-decide" data-v="yes">Yes, buy it</button></div>';
@@ -350,7 +349,7 @@
     }
     var no = f.choice === 'no';
     app.innerHTML = '<div class="flow"><div class="center"><div class="done-mark">' + CHECK.replace('#fff', '#2D4654').replace('width="15" height="15"', 'width="50" height="50"') + '</div>' +
-      '<h1>' + (no ? 'That’s a win for today' : 'Bought, with a plan') + '</h1><p style="font-size:16px;margin:0" class="muted">' + (no ? 'You let it go. It’s saved to your pause log.' : 'You chose to buy it after thinking it through. It’s saved to your pause log.') + '</p></div>' +
+      '<h1>' + (no ? 'That’s a win for today' : 'Bought, with a plan') + '</h1></div>' +
       '<div class="spacer"></div><a class="btn ghost" href="#/progress" data-act="flow-end">See your pause log</a><a class="btn primary" href="#/today" data-act="flow-end">Back to Today</a></div>';
   }
 
@@ -402,7 +401,7 @@
       '<p class="muted" style="margin:0;font-size:15px;line-height:1.5">Tap each section and add your lines. Amounts are per month.</p>' +
       sectionRows() +
       (s.inc === 0 ? '<section class="card"><h2>Left after these</h2><p class="note" style="font-size:15px;margin:0">Start with Money in, then fill in the other sections.</p></section>' :
-        s.left >= 0 ? '<section class="card yellow"><h2>Left after these</h2><div class="amount"><span class="big">' + money(s.left) + '</span><span>a month</span></div><p style="margin:0;font-size:14px">That’s your room to save. You’ll pick your daily amount next.</p></section>' :
+        s.left >= 0 ? '<section class="card yellow"><h2>Left after these</h2><div class="amount"><span class="big">' + money(s.left) + '</span><span>a month</span></div><p style="margin:0;font-size:14px">That’s your room to save. You’ll pick your daily savings amount next.</p></section>' :
         '<section class="card warn"><h2>Left after these</h2><div class="amount"><span class="big">−' + money(-s.left) + '</span><span>a month</span></div><p style="margin:0;font-size:14px">You’re over. Adjust your comfort line before you plan your savings.</p></section>') +
       '<a class="btn primary" href="#/budget/savings">Next: your savings plan</a></div>';
   }
@@ -654,14 +653,14 @@
       '<section class="card yellow"><h2>Total saved · ' + esc(s.goalName || 'your goal') + '</h2>' +
       '<div class="amount"><span class="big">' + money(total.amount) + '</span><span>' + (goal ? 'of ' + money(goal) : 'saved') + '</span></div>' +
       '<div class="bar" role="img" aria-label="' + Math.round(pct) + ' percent of goal saved"><div style="width:' + pct.toFixed(1) + '%"></div></div>' +
-      '<p style="margin:0;font-size:14px">' + total.days + ' daily contribution' + (total.days === 1 ? '' : 's') + ' so far' + (data.final && data.final.done ? ', plus your ' + money(data.final.amount) + ' final contribution' : '') + '.</p></section>' +
+      '</section>' +
       '<a class="card budget-link" href="#/budget"><span><h2>Your budget</h2><span class="muted" style="font-size:14px">' + (budgetDone() ? 'Saving ' + money(dailyAmt()) + ' a day' : 'Not set up yet') + '</span></span>' + CHEV + '</a>' +
-      '<section class="card"><h2>Pause button log</h2><div class="counters"><div style="background:#B5D8D0"><b>' + no + '</b>Let it go</div><div style="background:#E8A56C"><b>' + (data.pauses.length - no) + '</b>Bought</div></div>' +
+      '<section class="card"><h2>“Click me before buying” log</h2><div class="counters"><div style="background:#B5D8D0"><b>' + no + '</b>Let it go</div><div style="background:#E8A56C"><b>' + (data.pauses.length - no) + '</b>Bought</div></div>' +
       (pauses.length ? pauses.map(function (x) {
         var d = new Date(x.ts);
         return '<div class="log-row"><span class="x"><span style="font-size:16px;font-weight:600">' + esc(x.item || 'Unnamed purchase') + '</span><span class="muted" style="font-size:13px">' + dayShort(d) + (x.answers[1] ? ' · felt ' + esc(x.answers[1]) : '') + '</span></span>' +
           '<span class="tag ' + (x.choice === 'no' ? 'no">Let go' : 'yes">Bought') + '</span></div>';
-      }).join('') : '<p class="empty">Each time you use the pause button, your decision shows up here.</p>') +
+      }).join('') : '<p class="empty">Each time you use “Click me before buying”, your decision shows up here.</p>') +
       '</section></div>';
   }
 
