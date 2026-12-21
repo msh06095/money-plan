@@ -78,7 +78,31 @@
   function savedTotal() {
     var n = 0, amt = 0, d = Number(data.settings && data.settings.daily) || 0;
     for (var k in data.days) { var r = data.days[k]; if (r.save) { n++; amt += (r.saveAmt != null ? Number(r.saveAmt) : d); } }
+    if (data.final && data.final.done) amt += Number(data.final.amount) || 0;
     return { days: n, amount: amt };
+  }
+  // ---------- savings goal ----------
+  // The goal is the planned daily amount for each of the 56 days, plus any final contribution.
+  // settings.plan holds the daily amount and the program day (0-55) it starts on.
+  function planSteps() {
+    var s = data.settings || {};
+    var p = (s.plan && s.plan.length) ? s.plan : [{ from: 0, amount: Number(s.daily) || 0 }];
+    return p.slice().sort(function (x, y) { return x.from - y.from; });
+  }
+  function amountOnDay(i) {
+    var v = 0; planSteps().forEach(function (st) { if (st.from <= i) v = Number(st.amount) || 0; }); return v;
+  }
+  function plannedDaily() { var t = 0; for (var i = 0; i < 56; i++) t += amountOnDay(i); return t; }
+  function goalTotal() { return plannedDaily() + (data.final ? Number(data.final.amount) || 0 : 0); }
+  function programDay() { var p = pos(); return p.before ? 0 : Math.min(55, Math.max(0, p.idx)); }
+  // Change the daily amount from a program day onward (from today by default).
+  function setDaily(amount, fromDay) {
+    if (!data.settings) data.settings = { goalName: '', startDate: iso(lastSunday(today())) };
+    var from = fromDay == null ? programDay() : fromDay;
+    var steps = planSteps().filter(function (st) { return st.from < from; });
+    if (!steps.length || from === 0) steps = [];
+    steps.push({ from: steps.length ? from : 0, amount: amount });
+    data.settings.plan = steps; data.settings.daily = amount;
   }
   var toastTimer;
   function toast(msg) {
@@ -151,8 +175,8 @@
       '<form class="form" id="setup">' +
       '<div class="f"><label class="lbl" for="goalName">' + (editing ? 'What are you saving for?' : 'What are your goals?') + '</label><input class="field" id="goalName" placeholder="e.g. a trip to Peru" value="' + esc(s.goalName || '') + '"></div>' +
       (editing ?
-      '<div class="f"><label class="lbl" for="goalAmount">Goal amount ($)</label><input class="field" id="goalAmount" type="number" inputmode="decimal" min="0" step="0.01" value="' + esc(s.goalAmount || '') + '"></div>' +
-      '<div class="f"><label class="lbl" for="daily">Daily contribution ($)</label><input class="field" id="daily" type="number" inputmode="decimal" min="0" step="0.01" value="' + esc(s.daily || '') + '"></div>' : '') +
+      '<div class="f"><label class="lbl" for="daily">Daily contribution ($)</label><input class="field" id="daily" type="number" inputmode="decimal" min="0" step="0.01" value="' + esc(s.daily || '') + '"></div>' +
+      '<section class="card yellow" style="gap:4px"><h2>Your savings goal</h2><div class="amount"><span class="big" id="goalBig">' + money(goalTotal()) + '</span><span>by ' + dayShort(addDays(parse(s.startDate || defStart), 55)) + '</span></div><p style="margin:0;font-size:14px">Your daily amount × 56 days' + (data.final && data.final.amount ? ', plus your final contribution' : '') + '. It updates when you change your daily amount.</p></section>' : '') +
       '<div class="f"><label class="lbl" for="startDate">Program start (a Sunday)</label><input class="field" id="startDate" type="date" required value="' + esc(s.startDate || defStart) + '"><span class="note">Each program week starts on Sunday. If you pick another day, the app uses the Sunday before it.</span></div>' +
       '<button class="btn primary" type="submit">' + (editing ? 'Save changes' : 'Start my plan') + '</button>' +
       (editing ? '' : '<button class="btn ghost" type="submit">Skip for now</button>') +
@@ -170,12 +194,13 @@
       var sd = parse(document.getElementById('startDate').value || defStart);
       var sun = lastSunday(sd);
       var moved = sun.getTime() !== sd.getTime();
+      var newDaily = fieldNum('daily', s.daily);
       data.settings = {
         goalName: document.getElementById('goalName').value.trim(),
-        goalAmount: fieldNum('goalAmount', s.goalAmount),
-        daily: fieldNum('daily', s.daily),
+        daily: s.daily, plan: s.plan,
         startDate: iso(sun)
       };
+      if (newDaily !== (Number(s.daily) || 0)) setDaily(newDaily);
       save();
       if (moved) toast('Start set to Sunday, ' + short(sun));
       else if (editing) toast('Saved');
@@ -202,7 +227,8 @@
     var p = pos(); var s = data.settings; var t = iso(p.today);
     var rec = data.days[t] || {};
     var total = savedTotal();
-    var pct = s.goalAmount ? Math.min(100, total.amount / s.goalAmount * 100) : 0;
+    var goal = goalTotal();
+    var pct = goal ? Math.min(100, total.amount / goal * 100) : 0;
     var wr = data.weeks[p.week] || {};
     var badge = p.before ? 'Starts ' + short(p.start) : p.after ? 'Program done' : 'Week ' + p.week + ' · Day ' + p.day;
     var daily = [
@@ -215,11 +241,13 @@
       ['journal', 'Write this week’s journal entry', 'About 20 minutes']
     ];
     if (p.week === 1 && !p.after) weekly.splice(1, 0, ['budget', 'Make your budget', '']);
+    if (p.week === 3 && !p.before && !p.after) weekly.splice(1, 0, ['recommit', 'Recommit to your goal', '']);
+    if (p.week === 8 && !p.before && !p.after) weekly.splice(1, 0, ['final', 'Take the Final Savings Challenge', '']);
     function linkTask(href, w, done) {
       return '<a class="task' + (done ? ' done' : '') + '" href="' + href + '"><span class="check">' + (done ? CHECK : '') + '</span><span class="t">' + esc(w[1]) + '</span>' + CHEV + '</a>';
     }
     var dailyDone = (rec.mood ? 1 : 0) + (rec.bank ? 1 : 0) + (rec.save ? 1 : 0);
-    var weeklyDone = weekly.filter(function (w) { return w[0] === 'budget' ? budgetDone() : wr[w[0]]; }).length;
+    var weeklyDone = weekly.filter(function (w) { return w[0] === 'budget' ? budgetDone() : w[0] === 'final' ? !!(data.final && data.final.done) : wr[w[0]]; }).length;
     function task(scope, w, done) {
       return '<button type="button" class="task' + (done ? ' done' : '') + '" data-act="toggle" data-scope="' + scope + '" data-key="' + w[0] + '" aria-pressed="' + !!done + '">' +
         '<span class="check">' + (done ? CHECK : '') + '</span><span class="t">' + esc(w[1]) + '</span></button>';
@@ -228,8 +256,8 @@
     app.innerHTML =
       '<div class="band"><div><p class="date">' + longDate(p.today) + '</p><h1>Today</h1></div>' +
       '<div class="band-actions"><span class="pill">' + badge + '</span></div><a class="icon-btn gear" href="#/settings" aria-label="Settings">' + GEAR + '</a></div>' +
-      '<div class="goal-card"><div class="row"><span>' + esc(s.goalName || 'Saving goal') + '</span><span>' + (s.goalAmount ? Math.round(pct) + '%' : '<a href="#/settings" style="color:#2D4654">Set a goal</a>') + '</span></div>' +
-      '<div class="amount"><span class="big">' + money(total.amount) + '</span><span>' + (s.goalAmount ? 'of ' + money(s.goalAmount) : 'saved') + '</span></div>' +
+      '<div class="goal-card"><div class="row"><span>' + esc(s.goalName || 'Saving goal') + '</span><span>' + (goal ? Math.round(pct) + '%' : '<a href="#/budget" style="color:#2D4654">Set a goal</a>') + '</span></div>' +
+      '<div class="amount"><span class="big">' + money(total.amount) + '</span><span>' + (goal ? 'of ' + money(goal) : 'saved') + '</span></div>' +
       '<div class="bar" role="img" aria-label="' + Math.round(pct) + ' percent of goal saved"><div style="width:' + pct.toFixed(1) + '%"></div></div></div>' +
       '<div class="page today-page">' +
       '<a class="pause-btn" href="#/pause"><span class="disc"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2D4654" stroke-width="2.6" stroke-linecap="round"><path d="M9 6v12M15 6v12"/></svg></span>' +
@@ -242,6 +270,8 @@
         if (w[0] === 'read') return linkTask('#/week/' + p.week, w, wr.read);
         if (w[0] === 'journal') return linkTask('#/journal/' + p.week, w, wr.journal);
         if (w[0] === 'budget') return linkTask('#/budget', w, budgetDone());
+        if (w[0] === 'recommit') return linkTask('#/recommit', w, wr.recommit);
+        if (w[0] === 'final') return linkTask('#/final', w, !!(data.final && data.final.done));
         return task('week', w, wr[w[0]]);
       }).join('') + '</div>') +
       '</div>';
@@ -423,19 +453,19 @@
     var row = function (cls, label, vals) { return '<tr class="' + cls + '"><td>' + label + '</td>' + vals.map(function (v) { return '<td>' + v + '</td>'; }).join('') + '</tr>'; };
     var same = function (v) { return months.map(function () { return money(v); }); };
     var end = months[months.length - 1].last;
-    var goal = data.settings && data.settings.goalAmount;
+    var goal = goalTotal();
+    var monthSave = function (m) { var t = 0, start = parse(data.settings.startDate); for (var i = 0; i < 56; i++) { var dd = addDays(start, i); if (dd.getMonth() === m.m && dd.getFullYear() === m.first.getFullYear()) t += amountOnDay(i); } return t; };
     setNav('budget');
     app.innerHTML = '<div class="page"><div class="headrow"><div><p class="eyebrow">Your plan for the program</p><h1 style="font-size:34px">Your budget</h1></div>' +
       '<a class="gearbtn" href="#/budget/setup" aria-label="Edit your budget">' + GEAR + '</a></div>' +
-      '<section class="card yellow"><h2>' + (d ? 'Saving ' + money(d) + ' a day' : 'No daily amount yet') + '</h2><div class="amount"><span class="big">' + money(56 * d) + '</span><span>by ' + dayShort(end) + '</span></div>' +
-      (goal ? '<p style="margin:0;font-size:14px">Your goal is ' + money(goal) + '.</p>' : '') + '</section>' +
+      '<section class="card yellow"><h2>' + (d ? 'Saving ' + money(d) + ' a day' : 'No daily amount yet') + '</h2><div class="amount"><span class="big">' + money(goal) + '</span><span>by ' + dayShort(end) + '</span></div>' + '</section>' +
       '<table class="mtable"><thead><tr><th></th>' + months.map(function (m) { return '<th>' + ab(m) + '</th>'; }).join('') + '</tr></thead><tbody>' +
       row('', 'Money in', same(s.inc)) +
       row('', dot('#2D4654') + 'Fixed bills', same(bTotal('bills'))) +
       row('', dot('#E8A56C') + 'Everyday', same(bTotal('everyday'))) +
       row('', dot('#D97556') + 'Comfort and fun', same(bTotal('fun'))) +
-      row('save', dot('#E2C677') + 'Savings', months.map(function (m) { return money(m.days * d); })) +
-      row('left', 'Left over', months.map(function (m) { var l = s.left - m.days * d; return (l < 0 ? '−' : '') + money(Math.abs(l)); })) +
+      row('save', dot('#E2C677') + 'Savings', months.map(function (m) { return money(monthSave(m)); })) +
+      row('left', 'Left over', months.map(function (m) { var l = s.left - monthSave(m); return (l < 0 ? '−' : '') + money(Math.abs(l)); })) +
       '</tbody></table>' +
       '<p class="muted" style="margin:0;font-size:14px;line-height:1.5">Savings changes each month because it’s counted by the days of the program in that month. To change anything, tap the settings icon.</p></div>';
   }
@@ -472,6 +502,64 @@
     save();
     var t = document.getElementById('btot'); if (t) t.textContent = money(bTotal(id));
   });
+
+
+  // ---------- goal check-ins ----------
+  function renderRecommit() {
+    var s = data.settings || {}; var cur = dailyAmt(); var from = programDay();
+    var end = addDays(parse(s.startDate), 55);
+    setNav('today');
+    app.innerHTML = '<div class="page"><a class="back-link" href="#/today">' + BACK + 'Today</a>' +
+      '<div><p class="eyebrow">Week 3 · Daring to dream</p><h1 style="font-size:32px">Recommit to your goal</h1></div>' +
+      '<p class="muted" style="margin:0;font-size:15px;line-height:1.5">Now that you’ve let yourself dream bigger, look at your goal again.</p>' +
+      '<div class="form"><div class="f"><label class="lbl" for="rcName">What are you saving for?</label><input class="field" id="rcName" placeholder="e.g. a trip to Peru" value="' + esc(s.goalName || '') + '"></div>' +
+      '<div class="f"><label class="lbl" for="rcDaily">Your daily amount</label><div class="dayin" style="font-weight:500"><span class="muted">Now ' + money(cur) + ' →</span><span class="bcur"><span aria-hidden="true">$</span><input class="field" id="rcDaily" type="number" inputmode="decimal" min="0" step="0.01" value="' + (cur || '') + '"></span>a day</div></div></div>' +
+      '<div id="rcCalc"></div>' +
+      '<button class="btn primary" data-act="rc-save">Save my goal</button>' +
+      '<button class="btn ghost" data-act="rc-keep">Keep ' + money(cur) + ' a day</button></div>';
+    function calc() {
+      var v = Number(document.getElementById('rcDaily').value) || 0;
+      var before = 0; for (var i = 0; i < from; i++) before += amountOnDay(i);
+      var rest = (56 - from) * v; var extra = Math.round((v - cur) * 365 / 12);
+      document.getElementById('rcCalc').innerHTML = '<table class="mtable"><tbody>' +
+        (from > 0 ? '<tr><td>Days 1–' + from + ' <span class="muted">(so far)</span></td><td>' + money(before) + '</td></tr>' : '') +
+        '<tr><td>Days ' + (from + 1) + '–56 at ' + money(v) + '</td><td>' + money(rest) + '</td></tr>' +
+        '<tr class="left"><td>Your new goal</td><td>' + money(before + rest + (data.final ? Number(data.final.amount) || 0 : 0)) + '</td></tr></tbody></table>' +
+        (v > cur ? '<section class="card" style="background:#F9E1D6;gap:6px;margin-top:16px"><h2>Make room in your budget</h2><p style="margin:0;font-size:15px;line-height:1.5">' + money(v - cur) + ' more a day is about ' + money(extra) + ' more a month. Lower your Comfort and fun or Everyday spending to match, so your plan still adds up.</p>' +
+          '<a class="btn ghost small" href="#/budget/setup" style="align-self:flex-start">Open your budget</a></section>' : '');
+    }
+    document.getElementById('rcDaily').addEventListener('input', calc); calc();
+  }
+  function renderFinal() {
+    var total = savedTotal(); var planned = plannedDaily(); var f = data.final || {};
+    var fun = bTotal('fun'); var idea = Math.round(fun / 2);
+    var end = addDays(parse(data.settings.startDate), 55);
+    setNav('today');
+    if (f.done) {
+      app.innerHTML = '<div class="page"><a class="back-link" href="#/today">' + BACK + 'Today</a>' +
+        '<div><p class="eyebrow">Week 8</p><h1 style="font-size:32px">Final Savings Challenge</h1></div>' +
+        '<section class="card yellow" style="gap:4px"><h2>Done. Your end goal</h2><div class="amount"><span class="big">' + money(goalTotal()) + '</span><span>by ' + dayShort(end) + '</span></div><p style="margin:0;font-size:14px">You added ' + money(f.amount) + ' on top of your daily saving.</p></section>' +
+        '<button class="btn ghost" data-act="fin-undo">Change my final contribution</button></div>';
+      return;
+    }
+    app.innerHTML = '<div class="page"><a class="back-link" href="#/today">' + BACK + 'Today</a>' +
+      '<div><p class="eyebrow">Week 8</p><h1 style="font-size:32px">Final Savings Challenge</h1></div>' +
+      '<p class="muted" style="margin:0;font-size:15px;line-height:1.5">You finished your two-week no-buy. Now you can set your own end goal and add whatever you can toward it.</p>' +
+      '<section class="card yellow" style="gap:4px"><h2>Where you are</h2><div class="amount"><span class="big">' + money(total.amount) + '</span><span>saved of ' + money(planned) + '</span></div><p style="margin:0;font-size:14px">Your daily saving gets you to ' + money(planned) + ' by ' + dayShort(end) + '.</p></section>' +
+      (idea > 0 ? '<section class="card ok" style="gap:6px"><h2>An idea from your budget</h2><p style="margin:0;font-size:15px;line-height:1.5">Your Comfort and fun budget is ' + money(fun) + ' a month. If you skipped it during your two-week no-buy, you should have about <b>' + money(idea) + '</b> you could put toward your goal.</p>' +
+        '<button class="btn ghost small" data-act="fin-use" data-v="' + idea + '" style="align-self:flex-start">Use ' + money(idea) + '</button></section>' : '') +
+      '<div class="f"><label class="lbl" for="finAmt">Your final contribution</label><div class="dayin"><span class="bcur"><span aria-hidden="true">$</span><input class="field" id="finAmt" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" value="' + (f.amount || '') + '"></span></div></div>' +
+      '<div id="finCalc"></div>' +
+      '<button class="btn primary" id="finDone" data-act="fin-done">I moved it to my savings</button>' +
+      '<button class="btn ghost" data-act="fin-later">I’ll do it later this week</button></div>';
+    function calc() {
+      var v = Number(document.getElementById('finAmt').value) || 0;
+      document.getElementById('finCalc').innerHTML = '<table class="mtable"><tbody><tr><td>Daily saving, all 56 days</td><td>' + money(planned) + '</td></tr>' +
+        '<tr><td>Final contribution</td><td>' + money(v) + '</td></tr><tr class="left"><td>Your new end goal</td><td>' + money(planned + v) + '</td></tr></tbody></table>';
+      document.getElementById('finDone').textContent = v ? 'I moved ' + money(v) + ' to my savings' : 'I moved it to my savings';
+    }
+    document.getElementById('finAmt').addEventListener('input', calc); calc();
+  }
 
   function renderCourse() {
     var p = pos();
@@ -547,7 +635,8 @@
   function renderProgress() {
     var p = pos(); var s = data.settings;
     var total = savedTotal();
-    var pct = s.goalAmount ? Math.min(100, total.amount / s.goalAmount * 100) : 0;
+    var goal = goalTotal();
+    var pct = goal ? Math.min(100, total.amount / goal * 100) : 0;
     var cells = '';
     for (var w = 0; w < 8; w++) {
       cells += '<span class="wk">Wk ' + (w + 1) + '</span>';
@@ -563,9 +652,9 @@
     setNav('progress');
     app.innerHTML = '<div class="page"><div><p class="eyebrow">' + (p.before ? 'Starts ' + short(p.start) : p.after ? 'Program complete' : 'Week ' + p.week + ' of 8') + '</p><h1 style="font-size:34px">Progress</h1></div>' +
       '<section class="card yellow"><h2>Total saved · ' + esc(s.goalName || 'your goal') + '</h2>' +
-      '<div class="amount"><span class="big">' + money(total.amount) + '</span><span>' + (s.goalAmount ? 'of ' + money(s.goalAmount) : 'saved') + '</span></div>' +
+      '<div class="amount"><span class="big">' + money(total.amount) + '</span><span>' + (goal ? 'of ' + money(goal) : 'saved') + '</span></div>' +
       '<div class="bar" role="img" aria-label="' + Math.round(pct) + ' percent of goal saved"><div style="width:' + pct.toFixed(1) + '%"></div></div>' +
-      '<p style="margin:0;font-size:14px">' + total.days + ' daily contribution' + (total.days === 1 ? '' : 's') + (s.daily ? ' of ' + money(s.daily) : '') + ' so far.</p></section>' +
+      '<p style="margin:0;font-size:14px">' + total.days + ' daily contribution' + (total.days === 1 ? '' : 's') + ' so far' + (data.final && data.final.done ? ', plus your ' + money(data.final.amount) + ' final contribution' : '') + '.</p></section>' +
       '<a class="card budget-link" href="#/budget"><span><h2>Your budget</h2><span class="muted" style="font-size:14px">' + (budgetDone() ? 'Saving ' + money(dailyAmt()) + ' a day' : 'Not set up yet') + '</span></span>' + CHEV + '</a>' +
       '<section class="card"><h2>Pause button log</h2><div class="counters"><div style="background:#B5D8D0"><b>' + no + '</b>Let it go</div><div style="background:#E8A56C"><b>' + (data.pauses.length - no) + '</b>Bought</div></div>' +
       (pauses.length ? pauses.map(function (x) {
@@ -583,12 +672,26 @@
     var t = iso(today());
     if (act === 'brow-add') { bRows(app.getAttribute('data-bsec')).push({ name: '', amount: '' }); save(); renderBudgetSection(app.getAttribute('data-bsec')); var ins = document.querySelectorAll('[data-bfield=name]'); if (ins.length) ins[ins.length - 1].focus(); return; }
     if (act === 'brow-del') { var bid = app.getAttribute('data-bsec'); bRows(bid).splice(Number(el.getAttribute('data-i')), 1); save(); renderBudgetSection(bid); return; }
+    if (act === 'rc-save' || act === 'rc-keep') {
+      var nm = document.getElementById('rcName').value.trim(); if (data.settings) data.settings.goalName = nm;
+      if (act === 'rc-save') { var nv = Number(document.getElementById('rcDaily').value) || 0; if (nv !== dailyAmt()) setDaily(nv); }
+      weekRec(3).recommit = true; save(); toast('Goal saved: ' + money(goalTotal())); location.hash = '#/today'; return;
+    }
+    if (act === 'fin-use') { var fi = document.getElementById('finAmt'); fi.value = el.getAttribute('data-v'); fi.dispatchEvent(new Event('input', { bubbles: true })); return; }
+    if (act === 'fin-done' || act === 'fin-later') {
+      var fv = Number(document.getElementById('finAmt').value) || 0;
+      if (act === 'fin-done' && !fv) { toast('Enter an amount first'); return; }
+      data.final = { amount: fv, done: act === 'fin-done', ts: Date.now() }; save();
+      toast(act === 'fin-done' ? money(fv) + ' added to your total' : 'Saved for later this week');
+      location.hash = '#/today'; return;
+    }
+    if (act === 'fin-undo') { if (data.final) data.final.done = false; save(); renderFinal(); return; }
     if (act === 'bopt') { var inp = document.getElementById('dailyIn'); inp.value = el.getAttribute('data-v'); inp.dispatchEvent(new Event('input', { bubbles: true })); return; }
     if (act === 'bsave') {
       var dv = Number(document.getElementById('dailyIn').value) || 0;
       if (!dv) { toast('Pick a daily amount first'); return; }
-      if (!data.settings) data.settings = { goalName: '', goalAmount: 0, startDate: iso(lastSunday(today())) };
-      data.settings.daily = dv; bRows('income'); data.budget.setupDone = true; save();
+      if (dv !== dailyAmt()) setDaily(dv, budgetDone() ? null : 0);
+      bRows('income'); data.budget.setupDone = true; save();
       toast('Budget saved'); location.hash = '#/budget'; return;
     }
     if (act === 'toggle') {
@@ -653,6 +756,8 @@
       case 'journal': renderJournal(h[1]); break;
       case 'progress': renderProgress(); break;
       case 'budget': renderBudget(h[1], h[2]); break;
+      case 'recommit': renderRecommit(); break;
+      case 'final': renderFinal(); break;
       default: renderToday();
     }
     if (h[0] !== 'journal' || !h[1] || h[1] === 'daily') window.scrollTo(0, 0);
