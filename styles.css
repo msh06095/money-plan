@@ -35,7 +35,7 @@ h1 { font-family: var(--sans); font-weight: 700; letter-spacing: -0.02em; margin
 
 /* Bottom nav */
 .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--navy); border-radius: 24px 24px 0 0; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); display: flex; justify-content: space-around; }
-.nav a { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 64px; min-height: 52px; justify-content: center; text-decoration: none; color: #D3DCE0; font-size: 13px; font-weight: 500; }
+.nav a { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 60px; flex: 1; min-height: 52px; justify-content: center; text-decoration: none; color: #D3DCE0; font-size: 13px; font-weight: 500; }
 .nav a[aria-current="page"] { color: var(--yellow); font-weight: 700; }
 .nav svg { width: 22px; height: 22px; }
 .hidden-nav .nav { display: none; }

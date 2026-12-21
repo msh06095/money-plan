@@ -346,8 +346,8 @@
   function renderBudget() {
     var s = bSummary();
     var ok = s.left >= 0;
-    setNav('progress');
-    app.innerHTML = '<div class="page"><a class="back-link" href="#/progress">' + BACK + 'Progress</a>' +
+    setNav('budget');
+    app.innerHTML = '<div class="page">' +
       '<div><p class="eyebrow">Monthly plan</p><h1 style="font-size:34px">Your budget</h1></div>' +
       '<section class="card yellow budget-sum"><div><span>Money in</span><b>' + money(s.inc) + '</b></div>' +
       '<div><span>Going out</span><b>' + money(s.out) + '</b></div>' +
@@ -370,7 +370,7 @@
     var rows = bRows(id);
     if (!rows.length) rows.push({ name: '', amount: '' });
     var daily = data.settings && Number(data.settings.daily);
-    setNav('progress');
+    setNav('budget');
     app.innerHTML = '<div class="page"><a class="back-link" href="#/budget">' + BACK + 'Your budget</a>' +
       '<div style="display:flex;align-items:center;gap:10px"><span class="bdot big" style="background:' + sec.color + '"></span><h1 style="font-size:30px">' + sec.title + '</h1></div>' +
       '<p class="muted" style="margin:0;font-size:15px;line-height:1.5">' + sec.desc + ' Amounts are per month.</p>' +
