@@ -1,6 +1,6 @@
 // Offline support. Online: always fetch the newest files first, so uploads show up right away.
 // Offline: fall back to the last saved copy. Change VERSION whenever you upload new files.
-var VERSION = 'moneyplan-v9';
+var VERSION = 'moneyplan-v11';
 var SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'content.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 

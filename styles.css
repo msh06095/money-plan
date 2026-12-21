@@ -236,3 +236,25 @@ input[type="date"].field::-webkit-date-and-time-value { text-align: left; margin
 .btotal b { font-size: 22px; }
 .budget-link { flex-direction: row; align-items: center; justify-content: space-between; text-decoration: none; color: var(--navy); }
 .budget-link > span { display: flex; flex-direction: column; gap: 4px; }
+
+/* Budget setup and plan */
+.steps { display: flex; gap: 6px; }
+.steps span { flex: 1; height: 6px; border-radius: 99px; background: #EADFC8; }
+.steps span.on { background: var(--teal); }
+.mtable { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; background: var(--white); border-radius: 18px; overflow: hidden; }
+.mtable th, .mtable td { padding: 10px 8px; text-align: right; border-bottom: 1px solid #F1E9D8; }
+.mtable th:first-child, .mtable td:first-child { text-align: left; }
+.mtable thead th { font-size: 12px; font-weight: 700; color: var(--muted); background: #F6EFDF; }
+.mtable tr.tot td { font-weight: 700; border-bottom: none; }
+.mtable tr.save td { background: #FBF1D3; }
+.mtable tr.left td { background: #E3F1EC; font-weight: 700; border-bottom: none; }
+.bdot.inl { display: inline-block; width: 10px; height: 10px; margin: 0 6px 0 0; }
+.opt { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font: inherit; color: var(--navy); background: var(--white); border: 2px solid transparent; border-radius: 18px; padding: 12px 14px; cursor: pointer; }
+.opt.on { border-color: var(--teal-dark); background: #E3F1EC; }
+.opt b { font-size: 20px; min-width: 62px; }
+.opt span { font-size: 14px; line-height: 1.35; }
+.opt em { font-style: normal; color: var(--muted); display: block; font-size: 13px; }
+.headrow { display: flex; justify-content: space-between; align-items: flex-start; }
+.gearbtn { width: 44px; height: 44px; flex-shrink: 0; border-radius: 999px; background: var(--white); border: 1px solid var(--line); display: inline-flex; align-items: center; justify-content: center; color: var(--navy); }
+.dayin { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; }
+.dayin .bcur { width: 120px; }
