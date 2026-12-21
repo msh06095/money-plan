@@ -3,7 +3,10 @@
 (function () {
   'use strict';
 
-  var KEY = 'moneyplan-data-v1';
+  var REAL_KEY = 'moneyplan-data-v1';
+  var PREVIEW_KEY = 'moneyplan-preview-v1'; // sandbox copy used while previewing
+  function previewOn() { try { return !!localStorage.getItem(PREVIEW_KEY); } catch (e) { return false; } }
+  var KEY = previewOn() ? PREVIEW_KEY : REAL_KEY;
   var WEEKS = window.WEEKS || [];
   var PROGRAM_DAYS = 56;
 
@@ -34,7 +37,43 @@
   }
   function parse(s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
   function addDays(d, n) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() + n); return x; }
-  function today() { var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); }
+  function realToday() { var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); }
+  function today() {
+    if (KEY === PREVIEW_KEY && data.previewDay && data.settings) return addDays(parse(data.settings.startDate), data.previewDay - 1);
+    return realToday();
+  }
+
+  // ---------- preview mode: click through any day without touching real entries ----------
+  function startPreview() {
+    var copy = JSON.parse(JSON.stringify(data));
+    if (!copy.settings) copy.settings = { goalName: '', goalAmount: 0, daily: 0, startDate: iso(lastSunday(realToday())) };
+    copy.previewDay = 1;
+    localStorage.setItem(PREVIEW_KEY, JSON.stringify(copy));
+    KEY = PREVIEW_KEY; data = load();
+    location.hash = '#/today'; route();
+  }
+  function exitPreview() {
+    localStorage.removeItem(PREVIEW_KEY);
+    KEY = REAL_KEY; data = load();
+    location.hash = '#/settings'; route();
+    toast('Back to your real plan');
+  }
+  function setPreviewDay(n) {
+    data.previewDay = Math.max(1, Math.min(56, n)); save(); route();
+  }
+  function renderPreviewBar() {
+    var bar = document.getElementById('previewBar');
+    var on = KEY === PREVIEW_KEY;
+    document.body.classList.toggle('previewing', on);
+    if (!on) { if (bar) bar.remove(); return; }
+    if (!bar) { bar = document.createElement('div'); bar.id = 'previewBar'; bar.className = 'preview-bar'; document.body.appendChild(bar); }
+    var d = data.previewDay || 1;
+    bar.innerHTML = '<button data-act="pv-prev" aria-label="Previous day"' + (d <= 1 ? ' disabled' : '') + '>‹</button>' +
+      '<span><b>Preview</b> · Wk ' + (Math.floor((d - 1) / 7) + 1) + ', Day ' + d + '</span>' +
+      '<button data-act="pv-next" aria-label="Next day"' + (d >= 56 ? ' disabled' : '') + '>›</button>' +
+      '<button data-act="pv-week" class="pv-text" aria-label="Jump to next week">+1 week</button>' +
+      '<button data-act="pv-exit" class="pv-text">Exit</button>';
+  }
   function diffDays(a, b) { return Math.round((b - a) / 86400000); }
   function lastSunday(d) { return addDays(d, -d.getDay()); }
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -90,7 +129,7 @@
   var GEAR = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
   var MOOD_COLORS = ['#D97556', '#E8A56C', '#E2C677', '#4E9A8E', '#2E7268'];
   var MOOD_LABELS = ['Rough', 'Low', 'Okay', 'Good', 'Great'];
-  var WORDS = ['calm', 'tired', 'stressed', 'anxious', 'bored', 'hopeful', 'proud', 'sad', 'excited', 'content'];
+  var WORDS = ['calm', 'content', 'happy', 'grateful', 'hopeful', 'proud', 'excited', 'motivated', 'relaxed', 'tired', 'bored', 'restless', 'stressed', 'anxious', 'worried', 'overwhelmed', 'frustrated', 'sad', 'lonely', 'guilty', 'numb'];
   var QS = [
     ['Why am I here?', 'What brought you to this purchase right now?'],
     ['How do I feel?', 'Bored, stressed, excited, tired? Name it.'],
@@ -141,22 +180,28 @@
     app.innerHTML =
       '<div class="page">' +
       (editing ? '<a class="icon-btn light" href="#/today" aria-label="Back to Today">' + BACK + '</a>' : '') +
-      '<div><p class="eyebrow">' + (editing ? 'Settings' : 'Welcome') + '</p><h1 style="font-size:38px">' + (editing ? 'Your plan' : 'Let’s set up your plan') + '</h1></div>' +
-      (editing ? '' : '<p class="note" style="font-size:15px">Everything you enter stays on this phone. There are no accounts and nothing is sent anywhere.</p>') +
+      '<div><p class="eyebrow">' + (editing ? 'Settings' : 'Welcome') + '</p><h1 style="font-size:32px">' + (editing ? 'Your plan' : 'Let’s set up your plan') + '</h1></div>' +
+      (editing ? '' : '<p class="note" style="font-size:15px">Everything you enter stays on this phone. You can skip any of these and add them later in Settings.</p>') +
       '<form class="form" id="setup">' +
-      '<div class="f"><label class="lbl" for="goalName">What are you saving for?</label><input class="field" id="goalName" required placeholder="e.g. a trip to Peru" value="' + esc(s.goalName || '') + '"></div>' +
-      '<div class="f"><label class="lbl" for="goalAmount">Goal amount ($)</label><input class="field" id="goalAmount" type="number" inputmode="decimal" min="1" step="0.01" required value="' + esc(s.goalAmount || '') + '"></div>' +
-      '<div class="f"><label class="lbl" for="daily">Daily contribution ($)</label><input class="field" id="daily" type="number" inputmode="decimal" min="0.01" step="0.01" required value="' + esc(s.daily || '') + '"></div>' +
+      '<div class="f"><label class="lbl" for="goalName">' + (editing ? 'What are you saving for?' : 'What are your goals?') + '</label><input class="field" id="goalName" placeholder="e.g. a trip to Peru" value="' + esc(s.goalName || '') + '"></div>' +
+      (editing ?
+      '<div class="f"><label class="lbl" for="goalAmount">Goal amount ($)</label><input class="field" id="goalAmount" type="number" inputmode="decimal" min="0" step="0.01" value="' + esc(s.goalAmount || '') + '"></div>' +
+      '<div class="f"><label class="lbl" for="daily">Daily contribution ($)</label><input class="field" id="daily" type="number" inputmode="decimal" min="0" step="0.01" value="' + esc(s.daily || '') + '"></div>' : '') +
       '<div class="f"><label class="lbl" for="startDate">Program start (a Sunday)</label><input class="field" id="startDate" type="date" required value="' + esc(s.startDate || defStart) + '"><span class="note">Each program week starts on Sunday. If you pick another day, the app uses the Sunday before it.</span></div>' +
       '<button class="btn primary" type="submit">' + (editing ? 'Save changes' : 'Start my plan') + '</button>' +
+      (editing ? '' : '<button class="btn ghost" type="submit">Skip for now</button>') +
       '</form>' +
       (editing ?
-        '<div class="card" style="margin-top:8px"><h2>Your data</h2><p class="note">Your data lives only in this browser. Download a copy to keep a backup, or to move it to another device.</p>' +
+        (KEY === PREVIEW_KEY ?
+          '<div class="card" style="margin-top:8px"><h2>Preview mode is on</h2><p class="note">You’re clicking through a copy of your plan. Nothing you do here touches your real entries.</p><button class="btn primary small" data-act="pv-exit">Exit preview</button></div>' :
+          '<div class="card" style="margin-top:8px"><h2>Preview the program</h2><p class="note">Click through all 8 weeks, day by day, to check the content. It uses a copy of your plan, so your real entries stay untouched.</p><button class="btn teal small" data-act="pv-start">Start preview</button></div>') +
+        '<div class="card"><h2>Your data</h2><p class="note">Your data lives only in this browser. Download a copy to keep a backup, or to move it to another device.</p>' +
         '<div class="row-btns"><button class="btn ghost small" data-act="export">Download a backup</button><label class="btn ghost small" style="cursor:pointer">Restore<input type="file" accept="application/json" id="importFile" class="sr-only"></label></div>' +
         '<button class="btn ghost small" data-act="reset" style="color:#A8432A">Erase everything</button></div>' +
-        '<div class="card"><h2>About</h2><p class="note">Inspired by the BodySlims program and The Financial Diet. Not affiliated with either. This app is for building habits and is not financial advice. Research sources are listed at the end of each week.</p></div>'
+        ''
         : '') +
       '</div>';
+    function fieldNum(id, fallback) { var el = document.getElementById(id); return el ? (Number(el.value) || 0) : (Number(fallback) || 0); }
     document.getElementById('setup').addEventListener('submit', function (e) {
       e.preventDefault();
       var sd = parse(document.getElementById('startDate').value || defStart);
@@ -164,8 +209,8 @@
       var moved = sun.getTime() !== sd.getTime();
       data.settings = {
         goalName: document.getElementById('goalName').value.trim(),
-        goalAmount: Number(document.getElementById('goalAmount').value),
-        daily: Number(document.getElementById('daily').value),
+        goalAmount: fieldNum('goalAmount', s.goalAmount),
+        daily: fieldNum('daily', s.daily),
         startDate: iso(sun)
       };
       save();
@@ -194,40 +239,47 @@
     var p = pos(); var s = data.settings; var t = iso(p.today);
     var rec = data.days[t] || {};
     var total = savedTotal();
-    var pct = Math.min(100, total.amount / s.goalAmount * 100);
+    var pct = s.goalAmount ? Math.min(100, total.amount / s.goalAmount * 100) : 0;
     var wr = data.weeks[p.week] || {};
     var badge = p.before ? 'Starts ' + short(p.start) : p.after ? 'Program done' : 'Week ' + p.week + ' · Day ' + p.day;
     var daily = [
       ['bank', 'Check your bank app', 'Just look. No judgment.'],
-      ['save', 'I made my daily contribution', 'Move ' + money(s.daily) + ' to your savings']
+      ['save', 'I made my daily contribution', s.daily ? 'Move ' + money(s.daily) + ' to your savings' : 'Set your daily amount in Settings']
     ];
     var weekly = [
       ['read', 'Read Week ' + p.week, (WEEKS[p.week - 1] || {}).title || ''],
       ['review', 'Weekly transaction review', 'Need or want? Worth it?'],
       ['journal', 'Write this week’s journal entry', 'About 20 minutes']
     ];
+    function linkTask(href, w, done) {
+      return '<a class="task' + (done ? ' done' : '') + '" href="' + href + '"><span class="check">' + (done ? CHECK : '') + '</span><span class="t">' + esc(w[1]) + '</span>' + CHEV + '</a>';
+    }
     var dailyDone = (rec.mood ? 1 : 0) + (rec.bank ? 1 : 0) + (rec.save ? 1 : 0);
     var weeklyDone = weekly.filter(function (w) { return wr[w[0]]; }).length;
     function task(scope, w, done) {
       return '<button type="button" class="task' + (done ? ' done' : '') + '" data-act="toggle" data-scope="' + scope + '" data-key="' + w[0] + '" aria-pressed="' + !!done + '">' +
-        '<span class="check">' + (done ? CHECK : '') + '</span><span class="t">' + esc(w[1]) + '<span class="s">' + esc(w[2]) + '</span></span></button>';
+        '<span class="check">' + (done ? CHECK : '') + '</span><span class="t">' + esc(w[1]) + '</span></button>';
     }
     setNav('today');
     app.innerHTML =
       '<div class="band"><div><p class="date">' + longDate(p.today) + '</p><h1>Today</h1></div>' +
       '<div class="band-actions"><span class="pill">' + badge + '</span></div><a class="icon-btn gear" href="#/settings" aria-label="Settings">' + GEAR + '</a></div>' +
-      '<div class="goal-card"><div class="row"><span>' + esc(s.goalName || 'Saving goal') + '</span><span>' + Math.round(pct) + '%</span></div>' +
-      '<div class="amount"><span class="big">' + money(total.amount) + '</span><span>of ' + money(s.goalAmount) + '</span></div>' +
+      '<div class="goal-card"><div class="row"><span>' + esc(s.goalName || 'Saving goal') + '</span><span>' + (s.goalAmount ? Math.round(pct) + '%' : '<a href="#/settings" style="color:#2D4654">Set a goal</a>') + '</span></div>' +
+      '<div class="amount"><span class="big">' + money(total.amount) + '</span><span>' + (s.goalAmount ? 'of ' + money(s.goalAmount) : 'saved') + '</span></div>' +
       '<div class="bar" role="img" aria-label="' + Math.round(pct) + ' percent of goal saved"><div style="width:' + pct.toFixed(1) + '%"></div></div></div>' +
       '<div class="page" style="padding-top:16px">' +
       '<a class="pause-btn" href="#/pause"><span class="disc"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2D4654" stroke-width="2.6" stroke-linecap="round"><path d="M9 6v12M15 6v12"/></svg></span>' +
-      '<span><span class="label">Click me before buying that!</span><br><span class="sub">Breathe, then answer six quick questions</span></span></a>' +
+      '<span class="label">Click me before buying</span></a>' +
       (p.before ? '<p class="note" style="font-size:15px">Your program starts on Sunday, ' + short(p.start) + '. You can try everything now; your days start counting then.</p>' : '') +
       '<h2 class="section-h">Every day · ' + dailyDone + ' of 3</h2><div class="list">' +
-      '<a class="task feature' + (rec.mood ? ' done' : '') + '" href="#/mood"><span class="check">' + (rec.mood ? CHECK_DARK : '') + '</span><span class="t">Mood check and breathing<span class="s" style="color:#E7F1EE">' + (rec.mood ? 'Done · mood ' + rec.mood.rating + ', ' + esc(rec.mood.word) : 'About a minute') + '</span></span>' +
+      '<a class="task feature' + (rec.mood ? ' done' : '') + '" href="#/mood"><span class="check">' + (rec.mood ? CHECK_DARK : '') + '</span><span class="t">Mood check and breathing</span>' +
       (rec.mood ? '' : '<span class="pill">Start</span>') + '</a>' +
       daily.map(function (w) { return task('day', w, rec[w[0]]); }).join('') + '</div>' +
-      (p.after ? '' : '<h2 class="section-h">Sunday actions · ' + weeklyDone + ' of 3</h2><div class="list">' + weekly.map(function (w) { return task('week', w, wr[w[0]]); }).join('') + '</div>') +
+      (p.after ? '' : '<h2 class="section-h">Sunday actions · ' + weeklyDone + ' of 3</h2><div class="list">' + weekly.map(function (w) {
+        if (w[0] === 'read') return linkTask('#/week/' + p.week, w, wr.read);
+        if (w[0] === 'journal') return linkTask('#/journal/' + p.week, w, wr.journal);
+        return task('week', w, wr[w[0]]);
+      }).join('') + '</div>') +
       '</div>';
   }
 
@@ -252,7 +304,7 @@
         MOOD_COLORS.map(function (c, i) {
           return '<button type="button" class="mood" role="radio" aria-checked="' + (f.rating === i + 1) + '" data-act="mood-rate" data-v="' + (i + 1) + '"><span class="c" style="background:' + c + ';color:' + (i === 4 ? '#fff' : '#2D4654') + '">' + (i + 1) + '</span><span class="l">' + MOOD_LABELS[i] + '</span></button>';
         }).join('') + '</div>' +
-        '<p class="serif" style="font-size:22px;margin:6px 0 0">Pick one word</p><div class="chips">' +
+        '<p class="serif" style="font-size:18px;margin:6px 0 0">Pick one word</p><div class="chips">' +
         WORDS.map(function (w) { return '<button type="button" class="chip" aria-pressed="' + (f.word === w) + '" data-act="mood-word" data-v="' + w + '">' + w + '</button>'; }).join('') + '</div>' +
         '<label class="lbl" for="mnote">Anything on your mind? <span class="muted" style="font-weight:400">(optional)</span></label>' +
         '<textarea class="field" id="mnote" placeholder="A few words for your daily notes…">' + esc(f.note) + '</textarea>' +
@@ -312,7 +364,7 @@
     var p = pos();
     var discs = ['#E2C677', '#E8A56C', '#D97556', '#B5D8D0'];
     setNav('course');
-    app.innerHTML = '<div class="page"><div><p class="eyebrow">8 weeks · each starts on Sunday</p><h1 style="font-size:40px">Course</h1></div>' +
+    app.innerHTML = '<div class="page"><div><p class="eyebrow">8 weeks · each starts on Sunday</p><h1 style="font-size:34px">Course</h1></div>' +
       WEEKS.map(function (w) {
         var start = weekStart(w.n);
         var now = !p.before && !p.after && w.n === p.week;
@@ -339,26 +391,32 @@
     window.scrollTo(0, 0);
   }
 
+  var jOpen = {}; // which weekly cards are expanded
   function renderJournal(sub) {
     var p = pos();
     var daily = sub === 'daily';
     var focus = (!daily && sub) ? Number(sub) : null;
+    if (focus) jOpen[focus] = true;
     setNav('journal');
-    var html = '<div class="page"><div><p class="eyebrow">Private to this phone</p><h1 style="font-size:40px">Journal</h1></div>' +
+    var html = '<div class="page"><div><p class="eyebrow">Private to this phone</p><h1 style="font-size:34px">Journal</h1></div>' +
       '<div class="seg" role="group" aria-label="Journal view"><button aria-pressed="' + !daily + '" data-act="jtab" data-v="weekly">Weekly prompts</button><button aria-pressed="' + daily + '" data-act="jtab" data-v="daily">Daily notes</button></div>';
     if (!daily) {
       html += WEEKS.map(function (w) {
         var start = weekStart(w.n);
-        var open = p.after || (!p.before && w.n <= p.week) || w.n === focus;
         var entry = data.journal[w.n] || '';
         var now = !p.before && !p.after && w.n === p.week;
-        if (!open) return '<div class="j-week locked"><div class="meta"><span>Week ' + w.n + ' · opens Sunday ' + short(start) + '</span></div><div class="ttl">' + w.title + '</div></div>';
-        var expanded = now || w.n === focus || !entry;
-        return '<div class="j-week' + (now || w.n === focus ? ' now' : '') + '" id="jw' + w.n + '"><div class="meta"><span>Week ' + w.n + (now ? ' · this week' : '') + '</span><span>' + (entry ? 'Saved' : '') + '</span></div>' +
-          '<div class="ttl">' + w.title + '</div>' +
-          (expanded ? '<div class="prompt">' + w.prompt + '</div>' : '<details><summary>Show the prompt</summary><div class="prompt">' + w.prompt + '</div></details>') +
-          '<label class="sr-only" for="je' + w.n + '">Week ' + w.n + ' journal entry</label><textarea class="field" id="je' + w.n + '" data-week="' + w.n + '" placeholder="Start writing…">' + esc(entry) + '</textarea>' +
-          '<button class="btn primary small" style="align-self:flex-end" data-act="jsave" data-n="' + w.n + '">Save entry</button></div>';
+        var future = !p.after && (p.before || w.n > p.week);
+        if (now && !entry && jOpen[w.n] === undefined) jOpen[w.n] = true;
+        var open = !!jOpen[w.n];
+        var meta = 'Week ' + w.n + (now ? ' · this week' : future ? ' · opens Sunday ' + short(start) : '');
+        return '<div class="j-week' + (now ? ' now' : '') + (future ? ' locked' : '') + '" id="jw' + w.n + '">' +
+          '<button class="j-head" data-act="jtoggle" data-n="' + w.n + '" aria-expanded="' + open + '">' +
+          '<span class="meta"><span>' + meta + '</span><span>' + (entry ? 'Saved ✓' : '') + '</span></span>' +
+          '<span class="ttl">' + w.title + '</span></button>' +
+          (open ? '<div class="prompt">' + w.prompt + '</div>' +
+            '<label class="sr-only" for="je' + w.n + '">Week ' + w.n + ' journal entry</label><textarea class="field" id="je' + w.n + '" placeholder="Start writing…">' + esc(entry) + '</textarea>' +
+            '<button class="btn primary small" style="align-self:flex-end" data-act="jsave" data-n="' + w.n + '">Save entry</button>' : '') +
+          '</div>';
       }).join('');
     } else {
       var keys = Object.keys(data.days).filter(function (k) { return data.days[k].mood; }).sort().reverse();
@@ -376,7 +434,7 @@
   function renderProgress() {
     var p = pos(); var s = data.settings;
     var total = savedTotal();
-    var pct = Math.min(100, total.amount / s.goalAmount * 100);
+    var pct = s.goalAmount ? Math.min(100, total.amount / s.goalAmount * 100) : 0;
     var cells = '';
     for (var w = 0; w < 8; w++) {
       cells += '<span class="wk">Wk ' + (w + 1) + '</span>';
@@ -390,14 +448,11 @@
     var pauses = data.pauses.slice().reverse();
     var no = data.pauses.filter(function (x) { return x.choice === 'no'; }).length;
     setNav('progress');
-    app.innerHTML = '<div class="page"><div><p class="eyebrow">' + (p.before ? 'Starts ' + short(p.start) : p.after ? 'Program complete' : 'Week ' + p.week + ' of 8') + '</p><h1 style="font-size:40px">Progress</h1></div>' +
+    app.innerHTML = '<div class="page"><div><p class="eyebrow">' + (p.before ? 'Starts ' + short(p.start) : p.after ? 'Program complete' : 'Week ' + p.week + ' of 8') + '</p><h1 style="font-size:34px">Progress</h1></div>' +
       '<section class="card yellow"><h2>Total saved · ' + esc(s.goalName || 'your goal') + '</h2>' +
-      '<div class="amount"><span class="big">' + money(total.amount) + '</span><span>of ' + money(s.goalAmount) + '</span></div>' +
+      '<div class="amount"><span class="big">' + money(total.amount) + '</span><span>' + (s.goalAmount ? 'of ' + money(s.goalAmount) : 'saved') + '</span></div>' +
       '<div class="bar" role="img" aria-label="' + Math.round(pct) + ' percent of goal saved"><div style="width:' + pct.toFixed(1) + '%"></div></div>' +
-      '<p style="margin:0;font-size:14px">' + total.days + ' daily contribution' + (total.days === 1 ? '' : 's') + ' of ' + money(s.daily) + '.</p></section>' +
-      '<section class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><h2>Daily contributions</h2><span class="muted" style="font-size:13px">' + total.days + ' of 56 days</span></div>' +
-      '<div class="cal"><span></span>' + ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(function (x) { return '<span class="h">' + x + '</span>'; }).join('') + cells + '</div>' +
-      '<div class="legend"><span><i style="background:#4E9A8E"></i>Saved</span><span><i style="border:2px solid #D97556"></i>Today</span><span><i style="background:#EFE6D4"></i>Coming up</span></div></section>' +
+      '<p style="margin:0;font-size:14px">' + total.days + ' daily contribution' + (total.days === 1 ? '' : 's') + (s.daily ? ' of ' + money(s.daily) : '') + ' so far.</p></section>' +
       '<section class="card"><h2>Pause button log</h2><div class="counters"><div style="background:#B5D8D0"><b>' + no + '</b>Let it go</div><div style="background:#E8A56C"><b>' + (data.pauses.length - no) + '</b>Bought</div></div>' +
       (pauses.length ? pauses.map(function (x) {
         var d = new Date(x.ts);
@@ -411,12 +466,17 @@
   document.addEventListener('click', function (e) {
     var el = e.target.closest('[data-act]'); if (!el) return;
     var act = el.getAttribute('data-act');
+    if (act === 'pv-start') { startPreview(); return; }
+    if (act === 'pv-exit') { exitPreview(); return; }
+    if (act === 'pv-prev') { setPreviewDay((data.previewDay || 1) - 1); return; }
+    if (act === 'pv-next') { setPreviewDay((data.previewDay || 1) + 1); return; }
+    if (act === 'pv-week') { setPreviewDay((data.previewDay || 1) + 7); return; }
     var t = iso(today());
     if (act === 'toggle') {
       var key = el.getAttribute('data-key');
       var rec = el.getAttribute('data-scope') === 'day' ? dayRec(t) : weekRec(pos().week);
       rec[key] = !rec[key];
-      if (key === 'save' && rec[key]) toast(money(data.settings.daily) + ' added to your total');
+      if (key === 'save' && rec[key] && data.settings.daily) toast(money(data.settings.daily) + ' added to your total');
       save(); renderToday();
     } else if (act === 'mood-next') { stopBreathing(); flow.mood.step = 1; renderMood(); }
     else if (act === 'mood-rate') { flow.mood.rating = Number(el.getAttribute('data-v')); renderMood(); }
@@ -435,10 +495,16 @@
     } else if (act === 'flow-end') { flow = {}; }
     else if (act === 'mark-read') { var n = el.getAttribute('data-n'); weekRec(n).read = !weekRec(n).read; save(); renderWeek(Number(n)); }
     else if (act === 'jtab') { location.hash = el.getAttribute('data-v') === 'daily' ? '#/journal/daily' : '#/journal'; }
+    else if (act === 'jtoggle') {
+      var tn = el.getAttribute('data-n'); jOpen[tn] = !jOpen[tn];
+      var keep = window.scrollY; renderJournal(); window.scrollTo(0, keep);
+    }
     else if (act === 'jsave') {
       var jn = el.getAttribute('data-n'); var val = document.getElementById('je' + jn).value;
-      data.journal[jn] = val; if (val.trim() && Number(jn) === pos().week) weekRec(jn).journal = true;
-      save(); toast('Entry saved');
+      data.journal[jn] = val; weekRec(jn).journal = !!val.trim();
+      save(); jOpen[jn] = false; toast('Entry saved');
+      var y = window.scrollY; renderJournal(); window.scrollTo(0, y);
+      var card = document.getElementById('jw' + jn); if (card) card.scrollIntoView({ block: 'nearest' });
     } else if (act === 'export') {
       var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'money-plan-backup-' + t + '.json';
@@ -453,6 +519,7 @@
   // ---------- router ----------
   function route() {
     stopBreathing();
+    renderPreviewBar();
     var h = (location.hash || '#/today').replace(/^#\/?/, '').split('/');
     if (!data.settings && h[0] !== 'setup') { location.hash = '#/setup'; return; }
     if (h[0] !== 'mood') delete flow.mood;

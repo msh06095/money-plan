@@ -1,5 +1,5 @@
 // Offline support. Change VERSION whenever you upload new files so phones pick up the update.
-var VERSION = 'moneyplan-v1';
+var VERSION = 'moneyplan-v5';
 var SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'content.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 
