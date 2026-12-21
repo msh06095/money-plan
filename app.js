@@ -4,9 +4,8 @@
   'use strict';
 
   var REAL_KEY = 'moneyplan-data-v1';
-  var PREVIEW_KEY = 'moneyplan-preview-v1'; // sandbox copy used while previewing
-  function previewOn() { try { return !!localStorage.getItem(PREVIEW_KEY); } catch (e) { return false; } }
-  var KEY = previewOn() ? PREVIEW_KEY : REAL_KEY;
+  try { localStorage.removeItem('moneyplan-preview-v1'); } catch (e) {} // clear any old preview copy
+  var KEY = REAL_KEY;
   var WEEKS = window.WEEKS || [];
   var PROGRAM_DAYS = 56;
 
@@ -38,42 +37,8 @@
   function parse(s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
   function addDays(d, n) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() + n); return x; }
   function realToday() { var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); }
-  function today() {
-    if (KEY === PREVIEW_KEY && data.previewDay && data.settings) return addDays(parse(data.settings.startDate), data.previewDay - 1);
-    return realToday();
-  }
+  function today() { return realToday(); }
 
-  // ---------- preview mode: click through any day without touching real entries ----------
-  function startPreview() {
-    var copy = JSON.parse(JSON.stringify(data));
-    if (!copy.settings) copy.settings = { goalName: '', goalAmount: 0, daily: 0, startDate: iso(lastSunday(realToday())) };
-    copy.previewDay = 1;
-    localStorage.setItem(PREVIEW_KEY, JSON.stringify(copy));
-    KEY = PREVIEW_KEY; data = load();
-    location.hash = '#/today'; route();
-  }
-  function exitPreview() {
-    localStorage.removeItem(PREVIEW_KEY);
-    KEY = REAL_KEY; data = load();
-    location.hash = '#/settings'; route();
-    toast('Back to your real plan');
-  }
-  function setPreviewDay(n) {
-    data.previewDay = Math.max(1, Math.min(56, n)); save(); route();
-  }
-  function renderPreviewBar() {
-    var bar = document.getElementById('previewBar');
-    var on = KEY === PREVIEW_KEY;
-    document.body.classList.toggle('previewing', on);
-    if (!on) { if (bar) bar.remove(); return; }
-    if (!bar) { bar = document.createElement('div'); bar.id = 'previewBar'; bar.className = 'preview-bar'; document.body.appendChild(bar); }
-    var d = data.previewDay || 1;
-    bar.innerHTML = '<button data-act="pv-prev" aria-label="Previous day"' + (d <= 1 ? ' disabled' : '') + '>‹</button>' +
-      '<span><b>Preview</b> · Wk ' + (Math.floor((d - 1) / 7) + 1) + ', Day ' + d + '</span>' +
-      '<button data-act="pv-next" aria-label="Next day"' + (d >= 56 ? ' disabled' : '') + '>›</button>' +
-      '<button data-act="pv-week" class="pv-text" aria-label="Jump to next week">+1 week</button>' +
-      '<button data-act="pv-exit" class="pv-text">Exit</button>';
-  }
   function diffDays(a, b) { return Math.round((b - a) / 86400000); }
   function lastSunday(d) { return addDays(d, -d.getDay()); }
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -192,9 +157,6 @@
       (editing ? '' : '<button class="btn ghost" type="submit">Skip for now</button>') +
       '</form>' +
       (editing ?
-        (KEY === PREVIEW_KEY ?
-          '<div class="card" style="margin-top:8px"><h2>Preview mode is on</h2><p class="note">You’re clicking through a copy of your plan. Nothing you do here touches your real entries.</p><button class="btn primary small" data-act="pv-exit">Exit preview</button></div>' :
-          '<div class="card" style="margin-top:8px"><h2>Preview the program</h2><p class="note">Click through all 8 weeks, day by day, to check the content. It uses a copy of your plan, so your real entries stay untouched.</p><button class="btn teal small" data-act="pv-start">Start preview</button></div>') +
         '<div class="card"><h2>Your data</h2><p class="note">Your data lives only in this browser. Download a copy to keep a backup, or to move it to another device.</p>' +
         '<div class="row-btns"><button class="btn ghost small" data-act="export">Download a backup</button><label class="btn ghost small" style="cursor:pointer">Restore<input type="file" accept="application/json" id="importFile" class="sr-only"></label></div>' +
         '<button class="btn ghost small" data-act="reset" style="color:#A8432A">Erase everything</button></div>' +
@@ -267,13 +229,12 @@
       '<div class="goal-card"><div class="row"><span>' + esc(s.goalName || 'Saving goal') + '</span><span>' + (s.goalAmount ? Math.round(pct) + '%' : '<a href="#/settings" style="color:#2D4654">Set a goal</a>') + '</span></div>' +
       '<div class="amount"><span class="big">' + money(total.amount) + '</span><span>' + (s.goalAmount ? 'of ' + money(s.goalAmount) : 'saved') + '</span></div>' +
       '<div class="bar" role="img" aria-label="' + Math.round(pct) + ' percent of goal saved"><div style="width:' + pct.toFixed(1) + '%"></div></div></div>' +
-      '<div class="page" style="padding-top:16px">' +
+      '<div class="page today-page">' +
       '<a class="pause-btn" href="#/pause"><span class="disc"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2D4654" stroke-width="2.6" stroke-linecap="round"><path d="M9 6v12M15 6v12"/></svg></span>' +
       '<span class="label">Click me before buying</span></a>' +
       (p.before ? '<p class="note" style="font-size:15px">Your program starts on Sunday, ' + short(p.start) + '. You can try everything now; your days start counting then.</p>' : '') +
       '<h2 class="section-h">Every day · ' + dailyDone + ' of 3</h2><div class="list">' +
-      '<a class="task feature' + (rec.mood ? ' done' : '') + '" href="#/mood"><span class="check">' + (rec.mood ? CHECK_DARK : '') + '</span><span class="t">Mood check and breathing</span>' +
-      (rec.mood ? '' : '<span class="pill">Start</span>') + '</a>' +
+      '<a class="task' + (rec.mood ? ' done' : '') + '" href="#/mood"><span class="check">' + (rec.mood ? CHECK : '') + '</span><span class="t">Mood check</span>' + CHEV + '</a>' +
       daily.map(function (w) { return task('day', w, rec[w[0]]); }).join('') + '</div>' +
       (p.after ? '' : '<h2 class="section-h">Sunday actions · ' + weeklyDone + ' of 3</h2><div class="list">' + weekly.map(function (w) {
         if (w[0] === 'read') return linkTask('#/week/' + p.week, w, wr.read);
@@ -466,11 +427,6 @@
   document.addEventListener('click', function (e) {
     var el = e.target.closest('[data-act]'); if (!el) return;
     var act = el.getAttribute('data-act');
-    if (act === 'pv-start') { startPreview(); return; }
-    if (act === 'pv-exit') { exitPreview(); return; }
-    if (act === 'pv-prev') { setPreviewDay((data.previewDay || 1) - 1); return; }
-    if (act === 'pv-next') { setPreviewDay((data.previewDay || 1) + 1); return; }
-    if (act === 'pv-week') { setPreviewDay((data.previewDay || 1) + 7); return; }
     var t = iso(today());
     if (act === 'toggle') {
       var key = el.getAttribute('data-key');
@@ -519,7 +475,6 @@
   // ---------- router ----------
   function route() {
     stopBreathing();
-    renderPreviewBar();
     var h = (location.hash || '#/today').replace(/^#\/?/, '').split('/');
     if (!data.settings && h[0] !== 'setup') { location.hash = '#/setup'; return; }
     if (h[0] !== 'mood') delete flow.mood;

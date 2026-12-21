@@ -41,33 +41,33 @@ h1 { font-family: var(--sans); font-weight: 700; letter-spacing: -0.02em; margin
 .hidden-nav .nav { display: none; }
 
 /* Today header band */
-.band { position: relative; background: var(--navy); color: var(--white); border-radius: 0 0 32px 32px; padding: calc(36px + env(safe-area-inset-top)) 20px 88px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
-.band .date { white-space: nowrap; margin: 0; font-size: 15px; font-weight: 600; color: var(--yellow); }
-.band h1 { font-size: 36px; }
-.pill { display: inline-flex; align-items: center; font-size: 14px; font-weight: 700; color: var(--navy); background: var(--yellow); padding: 6px 12px; border-radius: 999px; white-space: nowrap; }
+.band { position: relative; background: var(--navy); color: var(--white); border-radius: 0 0 28px 28px; padding: calc(14px + env(safe-area-inset-top)) 20px 60px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.band .date { white-space: nowrap; margin: 0; font-size: 13px; font-weight: 600; color: var(--yellow); }
+.band h1 { font-size: 28px; }
+.pill { display: inline-flex; align-items: center; font-size: 13px; font-weight: 700; color: var(--navy); background: var(--yellow); padding: 5px 11px; border-radius: 999px; white-space: nowrap; }
 .icon-btn { width: 44px; height: 44px; border-radius: 999px; border: none; background: rgba(255,255,255,0.14); display: inline-flex; align-items: center; justify-content: center; color: inherit; text-decoration: none; }
 .icon-btn.light { background: var(--white); border: 1px solid var(--line); }
 .band-actions { display: flex; align-items: center; gap: 8px; }
-.band .gear { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 14px; }
+.band .gear { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: 12px; width: 38px; height: 38px; }
 
-.goal-card { margin: -70px 20px 0; position: relative; background: var(--yellow); border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 8px; }
-.goal-card .row { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; font-weight: 600; }
+.goal-card { margin: -46px 20px 0; position: relative; background: var(--yellow); border-radius: 20px; padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }
+.goal-card .row { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; font-weight: 600; }
 .amount { display: flex; align-items: baseline; gap: 6px; }
-.amount .big { font-size: 38px; font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
+.amount .big { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
 .bar { height: 12px; background: rgba(45,70,84,0.18); border-radius: 999px; overflow: hidden; }
 .bar > div { height: 100%; background: var(--navy); border-radius: 999px; transition: width 300ms ease; }
 
-.pause-btn { display: flex; align-items: center; gap: 14px; background: var(--orange); color: var(--navy); text-decoration: none; border-radius: 24px; padding: 14px 18px; min-height: 76px; }
-.pause-btn .disc { width: 48px; height: 48px; border-radius: 999px; background: var(--coral); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.pause-btn .label { font-size: 20px; font-weight: 700; line-height: 1.2; }
+.pause-btn { display: flex; align-items: center; gap: 12px; background: var(--orange); color: var(--navy); text-decoration: none; border-radius: 20px; padding: 10px 14px; min-height: 56px; }
+.pause-btn .disc { width: 36px; height: 36px; border-radius: 999px; background: var(--coral); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.pause-btn .label { font-size: 17px; font-weight: 700; line-height: 1.2; }
 .pause-btn .sub { font-size: 14px; }
 
-.section-h { margin: 10px 0 0; font-size: 20px; font-weight: 700; }
-.list { display: flex; flex-direction: column; gap: 8px; }
-.task { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 14px; background: var(--white); border: none; border-radius: 18px; text-align: left; text-decoration: none; color: var(--navy); }
-.task .check { width: 28px; height: 28px; border-radius: 999px; border: 2.5px solid #9AA8AE; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.section-h { margin: 4px 0 -4px; font-size: 16px; font-weight: 700; }
+.list { display: flex; flex-direction: column; gap: 6px; }
+.task { border-radius: 14px !important; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 6px 14px; background: var(--white); border: none; border-radius: 18px; text-align: left; text-decoration: none; color: var(--navy); }
+.task .check { width: 24px; height: 24px; border-radius: 999px; border: 2.5px solid #9AA8AE; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
 .task.done .check { background: var(--teal-dark); border-color: var(--teal-dark); }
-.task .t { font-size: 17px; font-weight: 600; flex: 1; }
+.task .t { font-size: 15px; font-weight: 600; flex: 1; }
 .task .s { display: block; font-size: 14px; font-weight: 400; color: var(--muted); }
 .task.feature { background: var(--teal-dark); color: var(--white); }
 .task.feature .check { border-color: var(--white); }
@@ -206,10 +206,10 @@ label.lbl { font-size: 16px; font-weight: 600; }
 .empty { font-size: 15px; color: var(--muted); text-align: center; padding: 18px 8px; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--nav-h) + 20px + env(safe-area-inset-bottom)); background: var(--navy); color: var(--white); padding: 12px 18px; border-radius: 999px; font-size: 15px; z-index: 20; white-space: nowrap; max-width: 90vw; overflow: hidden; text-overflow: ellipsis; }
 
-/* Preview mode bar */
-.preview-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 30; display: flex; align-items: center; gap: 6px; padding: calc(6px + env(safe-area-inset-top)) 10px 6px; background: var(--coral); color: var(--navy); font-size: 14px; }
-.preview-bar span { flex: 1; text-align: center; white-space: nowrap; font-size: 13px; }
-.preview-bar button { min-width: 40px; min-height: 40px; border: none; border-radius: 999px; background: rgba(255,255,255,0.55); font-size: 20px; font-weight: 700; color: var(--navy); }
-.preview-bar button.pv-text { font-size: 13px; padding: 0 10px; }
-.preview-bar button:disabled { opacity: 0.4; }
-body.previewing #app { padding-top: 52px; }
+/* Today fits on one screen */
+.today-page { padding-top: 12px; gap: 10px; }
+.band-actions .pill { margin-right: 46px; }
+
+/* Date field: keep it inside its box and left-aligned on iPhone */
+input[type="date"].field { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; text-align: left; }
+input[type="date"].field::-webkit-date-and-time-value { text-align: left; margin: 0; }
