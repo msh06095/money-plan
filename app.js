@@ -11,7 +11,7 @@
 
   // ---------- storage ----------
   function blank() {
-    return { settings: null, days: {}, weeks: {}, journal: {}, pauses: [] };
+    return { settings: null, days: {}, weeks: {}, journal: {}, pauses: [], budget: {} };
   }
   function load() {
     try {
@@ -213,11 +213,12 @@
       ['review', 'Weekly transaction review', 'Need or want? Worth it?'],
       ['journal', 'Write this week’s journal entry', 'About 20 minutes']
     ];
+    if (p.week === 1 && !p.after) weekly.splice(1, 0, ['budget', 'Make your budget', '']);
     function linkTask(href, w, done) {
       return '<a class="task' + (done ? ' done' : '') + '" href="' + href + '"><span class="check">' + (done ? CHECK : '') + '</span><span class="t">' + esc(w[1]) + '</span>' + CHEV + '</a>';
     }
     var dailyDone = (rec.mood ? 1 : 0) + (rec.bank ? 1 : 0) + (rec.save ? 1 : 0);
-    var weeklyDone = weekly.filter(function (w) { return wr[w[0]]; }).length;
+    var weeklyDone = weekly.filter(function (w) { return w[0] === 'budget' ? budgetDone() : wr[w[0]]; }).length;
     function task(scope, w, done) {
       return '<button type="button" class="task' + (done ? ' done' : '') + '" data-act="toggle" data-scope="' + scope + '" data-key="' + w[0] + '" aria-pressed="' + !!done + '">' +
         '<span class="check">' + (done ? CHECK : '') + '</span><span class="t">' + esc(w[1]) + '</span></button>';
@@ -236,9 +237,10 @@
       '<h2 class="section-h">Every day · ' + dailyDone + ' of 3</h2><div class="list">' +
       '<a class="task' + (rec.mood ? ' done' : '') + '" href="#/mood"><span class="check">' + (rec.mood ? CHECK : '') + '</span><span class="t">Mood check</span>' + CHEV + '</a>' +
       daily.map(function (w) { return task('day', w, rec[w[0]]); }).join('') + '</div>' +
-      (p.after ? '' : '<h2 class="section-h">Sunday actions · ' + weeklyDone + ' of 3</h2><div class="list">' + weekly.map(function (w) {
+      (p.after ? '' : '<h2 class="section-h">Sunday actions · ' + weeklyDone + ' of ' + weekly.length + '</h2><div class="list">' + weekly.map(function (w) {
         if (w[0] === 'read') return linkTask('#/week/' + p.week, w, wr.read);
         if (w[0] === 'journal') return linkTask('#/journal/' + p.week, w, wr.journal);
+        if (w[0] === 'budget') return linkTask('#/budget', w, budgetDone());
         return task('week', w, wr[w[0]]);
       }).join('') + '</div>') +
       '</div>';
@@ -320,6 +322,77 @@
       '<h1>' + (no ? 'That’s a win for today' : 'Bought, with a plan') + '</h1><p style="font-size:16px;margin:0" class="muted">' + (no ? 'You let it go. It’s saved to your pause log.' : 'You chose to buy it after thinking it through. It’s saved to your pause log.') + '</p></div>' +
       '<div class="spacer"></div><a class="btn ghost" href="#/progress" data-act="flow-end">See your pause log</a><a class="btn primary" href="#/today" data-act="flow-end">Back to Today</a></div>';
   }
+
+
+  // ---------- budget ----------
+  var BUDGET = [
+    { id: 'income', title: 'Money in', desc: 'What you take home each month, after tax.', color: '#4E9A8E', example: 'e.g. paycheck' },
+    { id: 'bills', title: 'Fixed bills', desc: 'Rent, utilities, transit, phone, insurance and minimum debt payments.', color: '#2D4654', example: 'e.g. rent' },
+    { id: 'savings', title: 'Your savings goal', desc: 'Your daily transfer goes in as a bill you pay yourself.', color: '#E2C677', example: 'e.g. daily transfers' },
+    { id: 'everyday', title: 'Everyday spending', desc: 'Groceries, toiletries and household basics.', color: '#E8A56C', example: 'e.g. groceries' },
+    { id: 'fun', title: 'Comfort and fun', desc: 'A set amount for coffee, meals out or treats, so enjoying yourself is part of the plan, not a slip.', color: '#D97556', example: 'e.g. coffee and meals out' }
+  ];
+  function bRows(id) { if (!data.budget) data.budget = {}; return data.budget[id] || (data.budget[id] = []); }
+  function bTotal(id) { return (data.budget && data.budget[id] || []).reduce(function (s, r) { return s + (Number(r.amount) || 0); }, 0); }
+  function bSummary() {
+    var inc = bTotal('income');
+    var out = ['bills', 'savings', 'everyday', 'fun'].reduce(function (s, id) { return s + bTotal(id); }, 0);
+    return { inc: inc, out: out, left: inc - out };
+  }
+  function budgetDone() {
+    var filled = BUDGET.filter(function (s) { return bTotal(s.id) > 0; }).length;
+    return bTotal('income') > 0 && filled >= 3;
+  }
+  function renderBudget() {
+    var s = bSummary();
+    var ok = s.left >= 0;
+    setNav('progress');
+    app.innerHTML = '<div class="page"><a class="back-link" href="#/progress">' + BACK + 'Progress</a>' +
+      '<div><p class="eyebrow">Monthly plan</p><h1 style="font-size:34px">Your budget</h1></div>' +
+      '<section class="card yellow budget-sum"><div><span>Money in</span><b>' + money(s.inc) + '</b></div>' +
+      '<div><span>Going out</span><b>' + money(s.out) + '</b></div>' +
+      '<div><span>Left over</span><b>' + money(s.left) + '</b></div></section>' +
+      '<div class="list">' + BUDGET.map(function (sec) {
+        var n = bRows(sec.id).filter(function (r) { return r.name || r.amount; }).length;
+        return '<a class="task" href="#/budget/' + sec.id + '"><span class="bdot" style="background:' + sec.color + '"></span>' +
+          '<span class="t">' + sec.title + '<span class="bmeta">' + (n ? n + ' line' + (n === 1 ? '' : 's') : 'Not filled in yet') + '</span></span>' +
+          '<span class="bamt">' + money(bTotal(sec.id)) + '</span>' + CHEV + '</a>';
+      }).join('') + '</div>' +
+      '<section class="card ' + (s.inc === 0 ? '' : ok ? 'ok' : 'warn') + '"><h2>Check it adds up</h2><p class="note" style="font-size:15px;margin:0">' +
+      (s.inc === 0 ? 'Start with Money in, then fill in the other four sections.' :
+        ok ? 'Money in covers everything, with ' + money(s.left) + ' left over each month.' :
+        'You’re ' + money(-s.left) + ' over. Adjust your comfort line or your savings amount before anything else.') +
+      '</p></section></div>';
+  }
+  function renderBudgetSection(id) {
+    var sec = BUDGET.filter(function (x) { return x.id === id; })[0];
+    if (!sec) { location.hash = '#/budget'; return; }
+    var rows = bRows(id);
+    if (!rows.length) rows.push({ name: '', amount: '' });
+    var daily = data.settings && Number(data.settings.daily);
+    setNav('progress');
+    app.innerHTML = '<div class="page"><a class="back-link" href="#/budget">' + BACK + 'Your budget</a>' +
+      '<div style="display:flex;align-items:center;gap:10px"><span class="bdot big" style="background:' + sec.color + '"></span><h1 style="font-size:30px">' + sec.title + '</h1></div>' +
+      '<p class="muted" style="margin:0;font-size:15px;line-height:1.5">' + sec.desc + ' Amounts are per month.</p>' +
+      '<div class="brows">' + rows.map(function (r, i) {
+        return '<div class="brow"><label class="sr-only" for="bn' + i + '">Item ' + (i + 1) + '</label><input class="field" id="bn' + i + '" data-bfield="name" data-i="' + i + '" placeholder="' + sec.example + '" value="' + esc(r.name) + '">' +
+          '<label class="sr-only" for="ba' + i + '">Amount</label><span class="bcur"><span aria-hidden="true">$</span><input class="field" id="ba' + i + '" data-bfield="amount" data-i="' + i + '" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" value="' + esc(r.amount) + '"></span>' +
+          '<button class="icon-btn light" data-act="brow-del" data-i="' + i + '" aria-label="Remove this line">' + CLOSE + '</button></div>';
+      }).join('') + '</div>' +
+      '<button class="btn ghost" data-act="brow-add">+ Add a line</button>' +
+      (id === 'savings' && daily && !bTotal('savings') ? '<button class="btn ghost" data-act="brow-daily">Add my daily ' + money(daily) + ' (about ' + money(Math.round(daily * 30)) + ' a month)</button>' : '') +
+      '<div class="btotal"><span>Total</span><b id="btot">' + money(bTotal(id)) + '</b></div>' +
+      '<a class="btn primary" href="#/budget">Done</a></div>';
+    app.setAttribute('data-bsec', id);
+  }
+  document.addEventListener('input', function (e) {
+    var el = e.target; var f = el.getAttribute && el.getAttribute('data-bfield'); if (!f) return;
+    var id = app.getAttribute('data-bsec'); var i = Number(el.getAttribute('data-i'));
+    var rows = bRows(id); if (!rows[i]) return;
+    rows[i][f] = f === 'amount' ? el.value : el.value;
+    save();
+    var t = document.getElementById('btot'); if (t) t.textContent = money(bTotal(id));
+  });
 
   function renderCourse() {
     var p = pos();
@@ -414,6 +487,7 @@
       '<div class="amount"><span class="big">' + money(total.amount) + '</span><span>' + (s.goalAmount ? 'of ' + money(s.goalAmount) : 'saved') + '</span></div>' +
       '<div class="bar" role="img" aria-label="' + Math.round(pct) + ' percent of goal saved"><div style="width:' + pct.toFixed(1) + '%"></div></div>' +
       '<p style="margin:0;font-size:14px">' + total.days + ' daily contribution' + (total.days === 1 ? '' : 's') + (s.daily ? ' of ' + money(s.daily) : '') + ' so far.</p></section>' +
+      '<a class="card budget-link" href="#/budget"><span><h2>Your budget</h2><span class="muted" style="font-size:14px">' + (bSummary().inc ? money(bSummary().left) + ' left over each month' : 'Not set up yet') + '</span></span>' + CHEV + '</a>' +
       '<section class="card"><h2>Pause button log</h2><div class="counters"><div style="background:#B5D8D0"><b>' + no + '</b>Let it go</div><div style="background:#E8A56C"><b>' + (data.pauses.length - no) + '</b>Bought</div></div>' +
       (pauses.length ? pauses.map(function (x) {
         var d = new Date(x.ts);
@@ -428,6 +502,9 @@
     var el = e.target.closest('[data-act]'); if (!el) return;
     var act = el.getAttribute('data-act');
     var t = iso(today());
+    if (act === 'brow-add') { bRows(app.getAttribute('data-bsec')).push({ name: '', amount: '' }); save(); renderBudgetSection(app.getAttribute('data-bsec')); var ins = document.querySelectorAll('[data-bfield=name]'); if (ins.length) ins[ins.length - 1].focus(); return; }
+    if (act === 'brow-del') { var bid = app.getAttribute('data-bsec'); bRows(bid).splice(Number(el.getAttribute('data-i')), 1); save(); renderBudgetSection(bid); return; }
+    if (act === 'brow-daily') { var sv = bRows('savings').filter(function (r) { return r.name || r.amount; }); sv.push({ name: 'Daily transfers', amount: String(Math.round(Number(data.settings.daily) * 30)) }); data.budget.savings = sv; save(); renderBudgetSection('savings'); return; }
     if (act === 'toggle') {
       var key = el.getAttribute('data-key');
       var rec = el.getAttribute('data-scope') === 'day' ? dayRec(t) : weekRec(pos().week);
@@ -475,6 +552,7 @@
   // ---------- router ----------
   function route() {
     stopBreathing();
+    app.removeAttribute('data-bsec');
     var h = (location.hash || '#/today').replace(/^#\/?/, '').split('/');
     if (!data.settings && h[0] !== 'setup') { location.hash = '#/setup'; return; }
     if (h[0] !== 'mood') delete flow.mood;
@@ -488,6 +566,7 @@
       case 'week': renderWeek(Number(h[1])); break;
       case 'journal': renderJournal(h[1]); break;
       case 'progress': renderProgress(); break;
+      case 'budget': if (h[1]) renderBudgetSection(h[1]); else renderBudget(); break;
       default: renderToday();
     }
     if (h[0] !== 'journal' || !h[1] || h[1] === 'daily') window.scrollTo(0, 0);

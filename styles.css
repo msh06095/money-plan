@@ -213,3 +213,26 @@ label.lbl { font-size: 16px; font-weight: 600; }
 /* Date field: keep it inside its box and left-aligned on iPhone */
 input[type="date"].field { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; text-align: left; }
 input[type="date"].field::-webkit-date-and-time-value { text-align: left; margin: 0; }
+
+/* Budget */
+.back-link { align-self: flex-start; display: flex; align-items: center; gap: 4px; min-height: 44px; font-size: 16px; font-weight: 600; text-decoration: none; color: var(--teal-dark); }
+.budget-sum { flex-direction: row; justify-content: space-between; }
+.budget-sum div { display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 600; }
+.budget-sum b { font-size: 20px; }
+.bdot { width: 14px; height: 14px; border-radius: 999px; flex-shrink: 0; margin: 0 5px; }
+.bdot.big { width: 18px; height: 18px; margin: 0; }
+.bmeta { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+.bamt { font-size: 15px; font-weight: 700; }
+.card.ok { background: var(--teal-soft); }
+.card.warn { background: #F3C9B8; }
+.brows { display: flex; flex-direction: column; gap: 8px; }
+.brow { display: flex; gap: 8px; align-items: center; }
+.brow > .field { flex: 1; min-width: 0; min-height: 48px; padding: 10px 12px; border-radius: 14px; }
+.bcur { position: relative; width: 104px; flex-shrink: 0; }
+.bcur > span { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+.bcur .field { min-height: 48px; padding: 10px 10px 10px 24px; border-radius: 14px; }
+.brow .icon-btn { flex-shrink: 0; }
+.btotal { display: flex; justify-content: space-between; align-items: baseline; font-size: 16px; padding: 4px 4px 0; }
+.btotal b { font-size: 22px; }
+.budget-link { flex-direction: row; align-items: center; justify-content: space-between; text-decoration: none; color: var(--navy); }
+.budget-link > span { display: flex; flex-direction: column; gap: 4px; }
